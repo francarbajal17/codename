@@ -34,7 +34,8 @@ npm run test:e2e       Run Playwright tests
 
 ## 2. Configure Environment
 
-Create `.env.local` from the contract in [environment.md](./contracts/environment.md):
+Upstash is optional locally. To use it, create `.env.local` from the contract in
+[environment.md](./contracts/environment.md):
 
 ```dotenv
 UPSTASH_REDIS_REST_URL=https://example.upstash.io
@@ -43,6 +44,9 @@ APP_ORIGIN=http://localhost:3000
 ```
 
 Do not expose either Upstash value with a `NEXT_PUBLIC_` prefix.
+If both Redis variables are omitted in development, the app uses temporary local file storage.
+On Vercel, enable system environment variables so `VERCEL_URL` can provide the QR origin, or set an
+explicit HTTPS `APP_ORIGIN`.
 
 ## 3. Run the Application
 

@@ -17,8 +17,13 @@ export async function createGame(
   formData: FormData,
 ): Promise<CreateGameState> {
   const language = formData.get("language");
-  if (language !== "en" && language !== "es") {
-    return { error: "Choose an English or Spanish word list." };
+  if (
+    language !== "en" &&
+    language !== "es" &&
+    language !== "football" &&
+    language !== "world-cup-2026"
+  ) {
+    return { error: "Choose a valid game theme." };
   }
 
   let gameId: string;

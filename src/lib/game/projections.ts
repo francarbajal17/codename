@@ -9,7 +9,13 @@ export function toPublicGameView(record: GameRecord): PublicGameView {
     gameId: record.gameId,
     language: record.language,
     startingTeam: record.startingTeam,
-    cards: record.cards.map(({ position, word }) => ({ position, word })),
+    currentTeam: record.currentTeam,
+    cards: record.cards.map(({ position, word, assignment }) =>
+      record.revealedPositions.includes(position)
+        ? { position, word, revealedAssignment: assignment }
+        : { position, word },
+    ),
+    winner: record.winner,
     expiresAt: record.expiresAt,
     qrImagePath: `/games/${record.gameId}/leader-qr`,
   };
@@ -20,11 +26,14 @@ export function toLeaderGameView(record: GameRecord): LeaderGameView {
     gameId: record.gameId,
     language: record.language,
     startingTeam: record.startingTeam,
+    currentTeam: record.currentTeam,
     cards: record.cards.map(({ position, word, assignment }) => ({
       position,
       word,
       assignment,
     })),
+    revealedPositions: record.revealedPositions,
+    winner: record.winner,
     expiresAt: record.expiresAt,
   };
 }

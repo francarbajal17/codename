@@ -35,7 +35,7 @@
 
 ```json
 {
-  "language": "en | es"
+  "language": "en | es | football | world-cup-2026"
 }
 ```
 
@@ -64,15 +64,31 @@ The action MUST NOT return the leader token to the form component or redirect UR
   "gameId": "uuid",
   "language": "en | es",
   "startingTeam": "red | blue",
+  "currentTeam": "red | blue",
   "cards": [
-    { "position": 0, "word": "example" }
+    { "position": 0, "word": "example", "revealedAssignment": "red | blue | neutral | bomb (only after reveal)" }
   ],
+  "winner": "red | blue | null",
   "expiresAt": "ISO-8601 timestamp",
   "qrImagePath": "/games/{gameId}/leader-qr"
 }
 ```
 
-`cards` has exactly 25 entries. No entry contains an assignment.
+`cards` has exactly 25 entries. Unrevealed entries contain only position and word. A revealed entry
+contains its public `revealedAssignment`; assignments for unrevealed cards remain absent.
+
+## Gameplay Server Actions
+
+- Revealing a card requires its game ID and board position, persists the reveal, and returns no
+  assignment data directly to the client action.
+- Passing a turn alternates `currentTeam` and preserves the game's remaining TTL.
+- Revealing a card assigned to the current team preserves the turn. Revealing an opposing-team or
+  neutral card passes the turn automatically.
+- Revealing the bomb awards the game to the opponent of `currentTeam`.
+- Revealing the final team card sets that team as `winner`.
+- Once a winner exists, further reveals and turn changes are ignored.
+- Each turn starts with a stopped two-minute timer. The host starts, pauses, resumes, or resets it;
+  expiration passes the turn. Every non-winning turn change displays the new team for three seconds.
 
 **Unavailable behavior**:
 

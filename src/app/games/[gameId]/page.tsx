@@ -1,5 +1,5 @@
-import { GameBoard } from "@/components/game/game-board";
 import { LeaderQr } from "@/components/game/leader-qr";
+import { PublicGameSession } from "@/components/game/public-game-session";
 import { StartingTeam } from "@/components/game/starting-team";
 import { UnavailableGame } from "@/components/game/unavailable-game";
 import { loadPublicGame } from "@/lib/persistence/games";
@@ -27,7 +27,7 @@ export default async function PublicGamePage({
         </h1>
         <StartingTeam team={game.startingTeam} />
       </header>
-      <GameBoard cards={game.cards} />
+      <PublicGameSession game={game} />
       <div className="mt-8 flex justify-center">
         <LeaderQr src={game.qrImagePath} />
       </div>

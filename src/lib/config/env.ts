@@ -2,7 +2,7 @@ export interface ServerEnv {
   redisUrl: string;
   redisToken: string;
   appOrigin: string;
-  useMemoryRedis: boolean;
+  useLocalStore: boolean;
 }
 
 type EnvSource = Record<string, string | undefined>;
@@ -21,24 +21,33 @@ function requireUrl(name: string, value: string | undefined): string {
 
 export function parseServerEnv(source: EnvSource): ServerEnv {
   const isProduction = source.NODE_ENV === "production";
-  const useMemoryRedis = source.E2E_USE_MEMORY_REDIS === "1" && !isProduction;
+  const hasRedisUrl = Boolean(source.UPSTASH_REDIS_REST_URL);
+  const hasRedisToken = Boolean(source.UPSTASH_REDIS_REST_TOKEN);
+  const useLocalStore =
+    !isProduction &&
+    (source.E2E_USE_MEMORY_REDIS === "1" || (!hasRedisUrl && !hasRedisToken));
 
+  const vercelOrigin = source.VERCEL_URL
+    ? `https://${source.VERCEL_URL}`
+    : undefined;
   const appOrigin = source.APP_ORIGIN
     ? requireUrl("APP_ORIGIN", source.APP_ORIGIN)
-    : isProduction
-      ? requireUrl("APP_ORIGIN", undefined)
-      : "http://localhost:3000";
+    : vercelOrigin
+      ? requireUrl("VERCEL_URL", vercelOrigin)
+      : isProduction
+        ? requireUrl("APP_ORIGIN", undefined)
+        : "http://localhost:3000";
 
   if (isProduction && !appOrigin.startsWith("https://")) {
     throw new Error("APP_ORIGIN must use HTTPS in production");
   }
 
-  if (useMemoryRedis) {
+  if (useLocalStore) {
     return {
-      redisUrl: "https://memory.invalid",
-      redisToken: "test-only",
+      redisUrl: "https://local.invalid",
+      redisToken: "local-only",
       appOrigin,
-      useMemoryRedis,
+      useLocalStore,
     };
   }
 
@@ -55,7 +64,7 @@ export function parseServerEnv(source: EnvSource): ServerEnv {
         );
       })(),
     appOrigin,
-    useMemoryRedis,
+    useLocalStore,
   };
 }
 

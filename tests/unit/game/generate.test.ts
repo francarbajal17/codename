@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { generateGame } from "@/lib/game/generate";
 import { ENGLISH_WORDS } from "@/lib/game/words/en";
 import { SPANISH_WORDS } from "@/lib/game/words/es";
+import { FOOTBALL_WORDS } from "@/lib/game/words/football";
+import { WORLD_CUP_2026_WORDS } from "@/lib/game/words/world-cup-2026";
 
 const identity = {
   gameId: "00000000-0000-4000-8000-000000000001",
@@ -18,6 +20,8 @@ describe("generateGame", () => {
   it.each([
     ["en", ENGLISH_WORDS],
     ["es", SPANISH_WORDS],
+    ["football", FOOTBALL_WORDS],
+    ["world-cup-2026", WORLD_CUP_2026_WORDS],
   ] as const)("selects words only from the %s list", (language, words) => {
     const game = generateGame({
       language,

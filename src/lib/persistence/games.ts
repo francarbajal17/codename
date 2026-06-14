@@ -24,6 +24,24 @@ export async function saveGame(
   await store.set(gameKey(record.gameId), record, { ex: GAME_TTL_SECONDS });
 }
 
+export async function updateGame(
+  gameId: string,
+  update: (record: GameRecord) => GameRecord,
+  store: GameStore = getGameStore(),
+): Promise<
+  { status: "updated"; game: GameRecord } | { status: "unavailable" }
+> {
+  const record = await loadGameRecord(gameId, store);
+  if (!record) return { status: "unavailable" };
+
+  const remainingTtl = await store.ttl(gameKey(gameId));
+  if (remainingTtl <= 0) return { status: "unavailable" };
+
+  const updated = validateGameRecord(update(record));
+  await store.set(gameKey(gameId), updated, { ex: remainingTtl });
+  return { status: "updated", game: updated };
+}
+
 async function loadGameRecord(
   gameId: string,
   store: GameStore,

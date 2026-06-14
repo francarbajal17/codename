@@ -4,8 +4,8 @@
 
 | Variable | Scope | Required | Description |
 |----------|-------|----------|-------------|
-| `UPSTASH_REDIS_REST_URL` | Server only | Yes | HTTPS endpoint for the Upstash Redis database |
-| `UPSTASH_REDIS_REST_TOKEN` | Server only | Yes | Credential for the Upstash Redis REST API |
+| `UPSTASH_REDIS_REST_URL` | Server only | Production | HTTPS endpoint for the Upstash Redis database |
+| `UPSTASH_REDIS_REST_TOKEN` | Server only | Production | Credential for the Upstash Redis REST API |
 
 Neither variable may use the `NEXT_PUBLIC_` prefix or be imported by Client Components.
 
@@ -13,10 +13,11 @@ Neither variable may use the `NEXT_PUBLIC_` prefix or be imported by Client Comp
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `APP_ORIGIN` | `http://localhost:3000` in local development | Canonical absolute origin used when producing the leader URL; required in production |
+| `APP_ORIGIN` | Localhost locally; current `VERCEL_URL` on Vercel | Optional canonical absolute origin used when producing the leader URL |
 
-`APP_ORIGIN` MUST be an absolute `https://` URL in production. Local development may default to
-`http://localhost:3000`. QR generation MUST NOT derive the production origin from request host
+`APP_ORIGIN` MUST be an absolute `https://` URL in production when provided. Local development may
+default to `http://localhost:3000`. On Vercel, the trusted system `VERCEL_URL` is used when
+`APP_ORIGIN` is absent. QR generation MUST NOT derive the production origin from request host
 headers.
 
 ## Constants Kept in Code
@@ -35,14 +36,16 @@ behavior.
 
 - Environment parsing happens only in server modules.
 - Missing or malformed required variables, including production `APP_ORIGIN`, fail fast with variable
-  names but never credential values.
+  names but never credential values. In development, omitting both Redis variables selects the local
+  temporary file store; providing only one is invalid.
 - Production startup/build validation must catch absent Redis configuration before traffic is served.
 - Test configuration may inject a fake persistence client and must not require real production
   credentials for pure unit tests.
 
 ## Local File
 
-Use `.env.local`, which remains uncommitted:
+Upstash is optional during local development. To use it, create `.env.local`, which remains
+uncommitted:
 
 ```dotenv
 UPSTASH_REDIS_REST_URL=https://example.upstash.io

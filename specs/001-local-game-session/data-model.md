@@ -43,11 +43,14 @@ The complete server-only persisted form.
 
 | Field | Type | Rules |
 |-------|------|-------|
-| `schemaVersion` | integer | Starts at `1`; required for stored-record validation |
+| `schemaVersion` | integer | Current value `2`; required for stored-record validation |
 | `gameId` | UUID string | Unique public identifier; immutable |
-| `language` | `WordListLanguage` | Chosen before creation; immutable |
+| `language` | `WordListLanguage` | `en`, `es`, `football`, or `world-cup-2026`; immutable |
 | `startingTeam` | `Team` | Randomly selected; same in both views |
+| `currentTeam` | `Team` | Changes only when the turn is passed or its timer expires |
 | `cards` | `BoardCard[]` | Exactly 25, ordered by position |
+| `revealedPositions` | `number[]` | Unique positions already confirmed on the public board |
+| `winner` | `Team \| null` | Set by bomb or by revealing all cards for a team |
 | `leaderToken` | base64url string | 32 random bytes; server-only bearer secret |
 | `createdAt` | ISO timestamp | UTC creation instant |
 | `expiresAt` | ISO timestamp | Exactly 24 hours after `createdAt` |
@@ -80,8 +83,9 @@ column = position % 5
 |-------|------|-------|
 | `position` | integer | Copied from the matching board card |
 | `word` | string | Copied from the matching board card |
+| `revealedAssignment` | `CardAssignment?` | Present only after the card is revealed |
 
-No assignment field is permitted.
+No unrevealed assignment is permitted.
 
 ### PublicGameView
 

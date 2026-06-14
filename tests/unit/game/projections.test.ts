@@ -16,6 +16,8 @@ describe("game projections", () => {
         "language",
         "qrImagePath",
         "startingTeam",
+        "currentTeam",
+        "winner",
       ].sort(),
     );
     expect(JSON.stringify(view)).not.toContain(record.leaderToken);
@@ -25,6 +27,14 @@ describe("game projections", () => {
       ),
     ).toBe(true);
     expect(view.qrImagePath).toBe(`/games/${record.gameId}/leader-qr`);
+  });
+
+  it("exposes assignments only after cards are revealed", () => {
+    const record = buildGameRecord({ revealedPositions: [0] });
+    const view = toPublicGameView(record);
+
+    expect(view.cards[0].revealedAssignment).toBe(record.cards[0].assignment);
+    expect(view.cards[1]).not.toHaveProperty("revealedAssignment");
   });
 
   it("returns leader assignments without returning the bearer token", () => {

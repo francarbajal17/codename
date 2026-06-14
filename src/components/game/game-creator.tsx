@@ -15,11 +15,13 @@ export function GameCreator() {
     <form action={action} className="space-y-6">
       <fieldset className="space-y-3">
         <legend className="text-sm font-semibold text-slate-700">
-          Word list language
+          Game theme
         </legend>
         <div className="grid grid-cols-2 gap-3">
-          <LanguageOption value="en" label="English" defaultChecked />
-          <LanguageOption value="es" label="Spanish" />
+          <ThemeOption value="en" label="English" defaultChecked />
+          <ThemeOption value="es" label="Spanish" />
+          <ThemeOption value="football" label="Fútbol general" />
+          <ThemeOption value="world-cup-2026" label="Mundial 2026" />
         </div>
       </fieldset>
 
@@ -41,7 +43,7 @@ export function GameCreator() {
   );
 }
 
-function LanguageOption({
+function ThemeOption({
   value,
   label,
   defaultChecked = false,

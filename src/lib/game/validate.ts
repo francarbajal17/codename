@@ -18,6 +18,8 @@ import type {
 import { CARD_ASSIGNMENTS } from "@/lib/game/types";
 import { ENGLISH_WORDS } from "@/lib/game/words/en";
 import { SPANISH_WORDS } from "@/lib/game/words/es";
+import { FOOTBALL_WORDS } from "@/lib/game/words/football";
+import { WORLD_CUP_2026_WORDS } from "@/lib/game/words/world-cup-2026";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -25,6 +27,8 @@ const TOKEN_PATTERN = /^[A-Za-z0-9_-]+$/;
 const WORDS = {
   en: new Set<string>(ENGLISH_WORDS),
   es: new Set<string>(SPANISH_WORDS),
+  football: new Set<string>(FOOTBALL_WORDS),
+  "world-cup-2026": new Set<string>(WORLD_CUP_2026_WORDS),
 } satisfies Record<WordListLanguage, Set<string>>;
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -32,7 +36,12 @@ function assert(condition: unknown, message: string): asserts condition {
 }
 
 function isLanguage(value: unknown): value is WordListLanguage {
-  return value === "en" || value === "es";
+  return (
+    value === "en" ||
+    value === "es" ||
+    value === "football" ||
+    value === "world-cup-2026"
+  );
 }
 
 function isTeam(value: unknown): value is Team {
@@ -66,6 +75,7 @@ export function validateGameRecord(value: unknown): GameRecord {
   assert(isLanguage(record.language), "Invalid language");
   const language = record.language;
   assert(isTeam(record.startingTeam), "Invalid starting team");
+  assert(isTeam(record.currentTeam), "Invalid current team");
   assert(
     Array.isArray(record.cards) && record.cards.length === BOARD_SIZE,
     "Invalid card count",
@@ -79,12 +89,27 @@ export function validateGameRecord(value: unknown): GameRecord {
   );
   assert(typeof record.createdAt === "string", "Invalid creation timestamp");
   assert(typeof record.expiresAt === "string", "Invalid expiration timestamp");
+  assert(Array.isArray(record.revealedPositions), "Invalid revealed cards");
+  assert(
+    record.winner === null || isTeam(record.winner),
+    "Invalid game winner",
+  );
 
   const cards = record.cards.map(validateCard);
   const positions = cards.map((card) => card.position).sort((a, b) => a - b);
   assert(
     positions.every((position, index) => position === index),
     "Invalid card positions",
+  );
+  const revealedPositions = record.revealedPositions as unknown[];
+  assert(
+    revealedPositions.every(
+      (position) =>
+        Number.isInteger(position) &&
+        (position as number) >= 0 &&
+        (position as number) < BOARD_SIZE,
+    ) && new Set(revealedPositions).size === revealedPositions.length,
+    "Invalid revealed cards",
   );
   assert(
     new Set(cards.map((card) => card.word)).size === BOARD_SIZE,
@@ -127,7 +152,10 @@ export function validateGameRecord(value: unknown): GameRecord {
     gameId: record.gameId,
     language,
     startingTeam: record.startingTeam,
+    currentTeam: record.currentTeam,
     cards,
+    revealedPositions: revealedPositions as number[],
+    winner: record.winner,
     leaderToken: record.leaderToken,
     createdAt: record.createdAt,
     expiresAt: record.expiresAt,

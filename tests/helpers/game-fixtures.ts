@@ -12,18 +12,21 @@ const assignments: CardAssignment[] = [
 export function buildGameRecord(
   overrides: Partial<GameRecord> = {},
 ): GameRecord {
-  const createdAt = overrides.createdAt ?? "2026-06-10T12:00:00.000Z";
+  const createdAt = overrides.createdAt ?? new Date().toISOString();
   return {
     schemaVersion: GAME_SCHEMA_VERSION,
     gameId: "00000000-0000-4000-8000-000000000001",
     language: "en",
     startingTeam: "red",
+    currentTeam: "red",
     cards: assignments.map((assignment, position) => ({
       position,
       word: ENGLISH_WORDS[position],
       assignment,
     })),
     leaderToken: "a".repeat(43),
+    revealedPositions: [],
+    winner: null,
     createdAt,
     expiresAt: new Date(
       new Date(createdAt).getTime() + GAME_TTL_MS,

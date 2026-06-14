@@ -16,6 +16,8 @@ import type {
 } from "@/lib/game/types";
 import { ENGLISH_WORDS } from "@/lib/game/words/en";
 import { SPANISH_WORDS } from "@/lib/game/words/es";
+import { FOOTBALL_WORDS } from "@/lib/game/words/football";
+import { WORLD_CUP_2026_WORDS } from "@/lib/game/words/world-cup-2026";
 
 interface GenerateGameOptions {
   language: WordListLanguage;
@@ -29,6 +31,8 @@ interface GenerateGameOptions {
 const WORDS_BY_LANGUAGE = {
   en: ENGLISH_WORDS,
   es: SPANISH_WORDS,
+  football: FOOTBALL_WORDS,
+  "world-cup-2026": WORLD_CUP_2026_WORDS,
 } satisfies Record<WordListLanguage, readonly string[]>;
 
 export function generateGame(options: GenerateGameOptions): GameRecord {
@@ -55,12 +59,15 @@ export function generateGame(options: GenerateGameOptions): GameRecord {
     gameId: options.gameId,
     language: options.language,
     startingTeam,
+    currentTeam: startingTeam,
     cards: selectedWords.map((word, position) => ({
       position,
       word,
       assignment: assignments[position],
     })),
     leaderToken: options.leaderToken,
+    revealedPositions: [],
+    winner: null,
     createdAt,
     expiresAt: new Date(options.now.getTime() + GAME_TTL_MS).toISOString(),
   };

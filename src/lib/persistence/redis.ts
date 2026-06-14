@@ -16,21 +16,21 @@ interface TestEntry {
   expiresAt: number;
 }
 
-const testStoreDirectory = path.join(tmpdir(), "codename-e2e-game-store");
+const localStoreDirectory = path.join(tmpdir(), "codename-local-game-store");
 
-function testStorePath(key: string): string {
+function localStorePath(key: string): string {
   return path.join(
-    testStoreDirectory,
+    localStoreDirectory,
     `${Buffer.from(key).toString("base64url")}.json`,
   );
 }
 
-const testStore: GameStore = {
+const localStore: GameStore = {
   async get<T>(key: string) {
     let entry: TestEntry;
     try {
       entry = JSON.parse(
-        await readFile(testStorePath(key), "utf8"),
+        await readFile(localStorePath(key), "utf8"),
       ) as TestEntry;
     } catch {
       return null;
@@ -38,9 +38,9 @@ const testStore: GameStore = {
     return entry.expiresAt <= Date.now() ? null : (entry.value as T);
   },
   async set(key, value, options) {
-    await mkdir(testStoreDirectory, { recursive: true });
+    await mkdir(localStoreDirectory, { recursive: true });
     await writeFile(
-      testStorePath(key),
+      localStorePath(key),
       JSON.stringify({ value, expiresAt: Date.now() + options.ex * 1_000 }),
       "utf8",
     );
@@ -50,7 +50,7 @@ const testStore: GameStore = {
     let entry: TestEntry;
     try {
       entry = JSON.parse(
-        await readFile(testStorePath(key), "utf8"),
+        await readFile(localStorePath(key), "utf8"),
       ) as TestEntry;
     } catch {
       return -2;
@@ -65,8 +65,8 @@ export function getGameStore(): GameStore {
   if (store) return store;
 
   const env = getServerEnv();
-  store = env.useMemoryRedis
-    ? testStore
+  store = env.useLocalStore
+    ? localStore
     : new Redis({ url: env.redisUrl, token: env.redisToken });
   return store;
 }

@@ -1,4 +1,9 @@
-export const WORD_LIST_LANGUAGES = ["en", "es"] as const;
+export const WORD_LIST_LANGUAGES = [
+  "en",
+  "es",
+  "football",
+  "world-cup-2026",
+] as const;
 export type WordListLanguage = (typeof WORD_LIST_LANGUAGES)[number];
 
 export const TEAMS = ["red", "blue"] as const;
@@ -18,7 +23,10 @@ export interface GameRecord {
   gameId: string;
   language: WordListLanguage;
   startingTeam: Team;
+  currentTeam: Team;
   cards: BoardCard[];
+  revealedPositions: number[];
+  winner: Team | null;
   leaderToken: string;
   createdAt: string;
   expiresAt: string;
@@ -27,13 +35,16 @@ export interface GameRecord {
 export interface PublicBoardCard {
   position: number;
   word: string;
+  revealedAssignment?: CardAssignment;
 }
 
 export interface PublicGameView {
   gameId: string;
   language: WordListLanguage;
   startingTeam: Team;
+  currentTeam: Team;
   cards: PublicBoardCard[];
+  winner: Team | null;
   expiresAt: string;
   qrImagePath: string;
 }
@@ -46,7 +57,10 @@ export interface LeaderGameView {
   gameId: string;
   language: WordListLanguage;
   startingTeam: Team;
+  currentTeam: Team;
   cards: LeaderBoardCard[];
+  revealedPositions: number[];
+  winner: Team | null;
   expiresAt: string;
 }
 
