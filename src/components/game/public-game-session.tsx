@@ -1,60 +1,89 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { Pause, Play, RotateCcw } from "lucide-react";
 
-import { passGameTurn, revealGameCard } from "@/app/actions/gameplay";
-import type { GameplayActionResult } from "@/app/actions/gameplay";
+import {
+  controlGameTimer,
+  expireGameTurn,
+  passGameTurn,
+  revealGameCard,
+  type GameplayActionResult,
+} from "@/app/actions/gameplay";
+import { dealNewRound, freeLeaderSeats } from "@/app/actions/rooms";
 import { BoardCard } from "@/components/game/board-card";
+import { InvitePanel } from "@/components/game/invite-panel";
+import { Modal } from "@/components/game/modal";
+import { Scoreboard, TEAM_NAMES } from "@/components/game/scoreboard";
+import { UnavailableGame } from "@/components/game/unavailable-game";
+import { useSyncedView } from "@/components/game/use-synced-view";
 import { Button } from "@/components/ui/button";
-import type { PublicBoardCard, PublicGameView, Team } from "@/lib/game/types";
+import { TURN_MS } from "@/lib/game/constants";
+import type { PublicGameView, Team } from "@/lib/game/types";
 
-const TURN_SECONDS = 120;
+const EXPIRE_RETRY_MS = 2_000;
 
-export function PublicGameSession({ game }: { game: PublicGameView }) {
-  const router = useRouter();
-  const [selectedCard, setSelectedCard] = useState<PublicBoardCard | null>(
-    null,
-  );
-  const [timer, setTimer] = useState({
-    team: game.currentTeam,
-    secondsLeft: TURN_SECONDS,
-    isRunning: false,
-    hasStarted: false,
-  });
-  const [error, setError] = useState<string | null>(null);
-  const [dismissedWinner, setDismissedWinner] = useState<Team | null>(null);
+export function PublicGameSession({
+  initialGame,
+  initialNow,
+  roomUrl,
+  isHost,
+}: {
+  initialGame: PublicGameView;
+  initialNow: number;
+  roomUrl: string;
+  isHost: boolean;
+}) {
+  const [selection, setSelection] = useState<{
+    position: number;
+    turn: number;
+  } | null>(null);
+  const [dismissedRound, setDismissedRound] = useState<number | null>(null);
   const [turnNotice, setTurnNotice] = useState<Team | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const autoPassTeam = useRef<Team | null>(null);
+  const [now, setNow] = useState(initialNow);
+  const clockOffset = useRef(0);
+  const lastExpireAttempt = useRef(0);
 
-  if (timer.team !== game.currentTeam) {
-    setTimer({
-      team: game.currentTeam,
-      secondsLeft: TURN_SECONDS,
-      isRunning: false,
-      hasStarted: false,
-    });
-  }
+  const handleChange = useCallback(
+    (next: PublicGameView, previous: PublicGameView, serverNow?: number) => {
+      if (serverNow) {
+        clockOffset.current = serverNow - Date.now();
+        setNow(serverNow);
+      }
+      if (next.turn !== previous.turn && !next.winner) {
+        setTurnNotice(next.currentTeam);
+      }
+    },
+    [],
+  );
+  const {
+    view: game,
+    apply,
+    connection,
+  } = useSyncedView(
+    initialGame,
+    `/games/${initialGame.gameId}/state`,
+    handleChange,
+  );
 
   useEffect(() => {
-    autoPassTeam.current = null;
-  }, [game.currentTeam]);
+    clockOffset.current = initialNow - Date.now();
+  }, [initialNow]);
 
   useEffect(() => {
-    if (!timer.isRunning || game.winner) return;
-    const interval = window.setInterval(() => {
-      setTimer((current) => ({
-        ...current,
-        secondsLeft: Math.max(0, current.secondsLeft - 1),
-      }));
-    }, 1000);
+    if (!game.timer.endsAt) return;
+    const interval = window.setInterval(
+      () => setNow(Date.now() + clockOffset.current),
+      250,
+    );
     return () => window.clearInterval(interval);
-  }, [timer.isRunning, game.winner]);
+  }, [game.timer.endsAt]);
 
   useEffect(() => {
     if (!turnNotice) return;
-    const timeout = window.setTimeout(() => setTurnNotice(null), 3000);
+    const timeout = window.setTimeout(() => setTurnNotice(null), 3_000);
     return () => window.clearTimeout(timeout);
   }, [turnNotice]);
 
@@ -62,223 +91,252 @@ export function PublicGameSession({ game }: { game: PublicGameView }) {
     (action: () => Promise<GameplayActionResult>) => {
       setError(null);
       startTransition(async () => {
-        const result = await action();
-        if (result.status === "updated") {
-          if (
-            !result.winner &&
-            result.currentTeam &&
-            result.currentTeam !== game.currentTeam
-          ) {
-            setTurnNotice(result.currentTeam);
-          }
-          router.refresh();
-          return;
-        }
-        setError("The game could not be updated. Please try again.");
+        const result = await action().catch(
+          (): GameplayActionResult => ({ status: "failed" }),
+        );
+        if (result.status === "updated") apply(result.game, result.serverNow);
+        else setError("No se guardó la jugada. Probá de nuevo.");
       });
     },
-    [game.currentTeam, router],
+    [apply],
   );
 
+  const remainingMs = game.timer.endsAt
+    ? Math.min(TURN_MS, Math.max(0, Date.parse(game.timer.endsAt) - now))
+    : game.timer.remainingMs;
+
   useEffect(() => {
-    if (
-      timer.secondsLeft !== 0 ||
-      game.winner ||
-      pending ||
-      autoPassTeam.current === game.currentTeam
-    ) {
-      return;
-    }
-    autoPassTeam.current = game.currentTeam;
-    runAction(() => passGameTurn(game.gameId));
+    if (!game.timer.endsAt || remainingMs > 0 || pending) return;
+    if (now - lastExpireAttempt.current < EXPIRE_RETRY_MS) return;
+    lastExpireAttempt.current = now;
+    runAction(() => expireGameTurn(game.gameId, game.turn));
   }, [
-    game.currentTeam,
     game.gameId,
-    game.winner,
+    game.timer.endsAt,
+    game.turn,
+    now,
     pending,
+    remainingMs,
     runAction,
-    timer.secondsLeft,
   ]);
 
-  function confirmSelection() {
-    if (!selectedCard) return;
-    const position = selectedCard.position;
-    setSelectedCard(null);
-    runAction(() => revealGameCard(game.gameId, position));
-  }
+  if (connection === "closed") return <UnavailableGame />;
 
-  const minutes = Math.floor(timer.secondsLeft / 60);
-  const seconds = String(timer.secondsLeft % 60).padStart(2, "0");
-  const teamName = game.currentTeam === "red" ? "Red" : "Blue";
+  const over = Boolean(game.winner);
+  const running = Boolean(game.timer.endsAt);
+  // A selection made before someone else's move no longer applies.
+  const selectedCard =
+    selection && selection.turn === game.turn && !over
+      ? game.cards.find(
+          (card) =>
+            card.position === selection.position && !card.revealedAssignment,
+        )
+      : undefined;
 
   return (
     <>
-      <section
-        aria-label="Turn controls"
-        className={`glass-panel mb-6 rounded-[1.75rem] p-3 sm:flex sm:items-center sm:justify-between sm:gap-4 sm:p-4 ${
-          game.currentTeam === "red"
-            ? "shadow-[0_20px_70px_rgba(225,29,72,0.14)]"
-            : "shadow-[0_20px_70px_rgba(37,99,235,0.14)]"
-        }`}
-      >
-        <div className="flex items-center justify-between gap-4 sm:justify-start">
-          <div>
-            <p className="text-xs font-bold tracking-widest text-slate-400 uppercase">
-              Current turn
-            </p>
-            <p
-              className={`text-xl font-black ${game.currentTeam === "red" ? "text-red-300" : "text-blue-300"}`}
+      <section aria-label="Marcador y turno" className="mb-4">
+        <Scoreboard game={game} secondsLeft={Math.ceil(remainingMs / 1000)} />
+        <div className="mt-3 flex flex-wrap gap-2">
+          {over ? null : (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                disabled={pending}
+                onClick={() =>
+                  runAction(() =>
+                    controlGameTimer(
+                      game.gameId,
+                      game.turn,
+                      running ? "pause" : "start",
+                    ),
+                  )
+                }
+              >
+                {running ? <Pause /> : <Play />}
+                {running
+                  ? "Pausar"
+                  : remainingMs < TURN_MS
+                    ? "Seguir"
+                    : "Arrancar reloj"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                disabled={pending}
+                onClick={() =>
+                  runAction(() =>
+                    controlGameTimer(game.gameId, game.turn, "reset"),
+                  )
+                }
+              >
+                <RotateCcw />
+                Reiniciar reloj
+              </Button>
+              <Button
+                type="button"
+                size="lg"
+                variant="accent"
+                className="ml-auto max-sm:w-full"
+                disabled={pending}
+                onClick={() =>
+                  runAction(() => passGameTurn(game.gameId, game.turn))
+                }
+              >
+                Pasar turno
+              </Button>
+            </>
+          )}
+          {over && isHost ? (
+            <Button
+              type="button"
+              variant="accent"
+              size="xl"
+              disabled={pending}
+              onClick={() => runAction(() => dealNewRound(game.gameId))}
             >
-              {teamName} team
-            </p>
-          </div>
-          <p
-            data-testid="turn-timer"
-            aria-label={`${minutes} minutes ${timer.secondsLeft % 60} seconds remaining`}
-            className="min-w-28 rounded-2xl border border-white/10 bg-slate-950/50 px-3 py-2 text-center font-mono text-4xl font-black text-white tabular-nums shadow-inner"
-          >
-            {minutes}:{seconds}
-          </p>
-        </div>
-        <div className="mt-3 grid grid-cols-3 gap-2 sm:mt-0">
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            disabled={Boolean(game.winner)}
-            onClick={() =>
-              setTimer((current) => ({
-                ...current,
-                isRunning: !current.isRunning,
-                hasStarted: true,
-              }))
-            }
-          >
-            {timer.isRunning
-              ? "Pause"
-              : timer.hasStarted
-                ? "Resume"
-                : "Start timer"}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            disabled={Boolean(game.winner)}
-            onClick={() => {
-              setTimer((current) => ({
-                ...current,
-                secondsLeft: TURN_SECONDS,
-                isRunning: false,
-                hasStarted: false,
-              }));
-            }}
-          >
-            Reset timer
-          </Button>
-          <Button
-            type="button"
-            size="lg"
-            disabled={pending || Boolean(game.winner)}
-            onClick={() => runAction(() => passGameTurn(game.gameId))}
-          >
-            Pass turn
-          </Button>
+              Jugar otra
+            </Button>
+          ) : null}
         </div>
       </section>
 
       {error ? (
-        <p role="alert" className="mb-4 text-center font-semibold text-red-700">
+        <p
+          role="alert"
+          className="mb-4 rounded-xl border border-red-300/40 bg-red-500/15 px-4 py-3 font-semibold text-red-200"
+        >
           {error}
         </p>
       ) : null}
-
-      {turnNotice ? (
-        <div
+      {connection === "reconnecting" ? (
+        <p
           role="status"
-          data-testid="turn-notice"
-          className={`animate-notice fixed top-6 left-1/2 z-40 -translate-x-1/2 rounded-2xl border bg-slate-950/90 px-8 py-5 text-center text-2xl font-black text-white shadow-2xl backdrop-blur-xl ${
-            turnNotice === "red" ? "border-red-400/60" : "border-blue-400/60"
-          }`}
+          className="mb-4 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-slate-300"
         >
-          Turno equipo {turnNotice === "red" ? "rojo" : "azul"}
-        </div>
+          Se cortó la conexión. Reintentando...
+        </p>
       ) : null}
 
-      <ol aria-label="Word board" className="grid grid-cols-5 gap-2 sm:gap-3">
+      {turnNotice && !over ? (
+        <p
+          role="status"
+          data-testid="turn-notice"
+          className={`animate-notice fixed inset-x-0 top-6 z-40 mx-auto w-fit rounded-2xl border px-8 py-5 text-2xl font-black shadow-2xl ${turnNotice === "red" ? "team-red" : "team-blue"}`}
+        >
+          Turno del equipo {TEAM_NAMES[turnNotice]}
+        </p>
+      ) : null}
+
+      <ol
+        key={game.round}
+        aria-label="Tablero"
+        className="grid grid-cols-5 gap-x-1.5 gap-y-2.5 sm:gap-3"
+      >
         {game.cards.map((card) => (
           <BoardCard
             key={card.position}
             card={card}
-            disabled={pending || Boolean(game.winner)}
-            onSelect={setSelectedCard}
+            disabled={pending || over}
+            onSelect={({ position }) =>
+              setSelection({ position, turn: game.turn })
+            }
           />
         ))}
       </ol>
 
-      {selectedCard ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-md"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setSelectedCard(null);
-          }}
-        >
-          <section
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="confirm-card-title"
-            aria-describedby="confirm-card-description"
-            className="animate-modal glass-panel w-full max-w-md rounded-[2rem] p-7 text-white shadow-2xl"
-          >
-            <h2 id="confirm-card-title" className="text-2xl font-black">
-              Select {selectedCard.word}?
-            </h2>
-            <p id="confirm-card-description" className="mt-2 text-slate-300">
-              Are you sure you want to reveal this card? This cannot be undone.
-            </p>
-            <div className="mt-6 flex justify-end gap-3">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setSelectedCard(null)}
-              >
-                Cancel
-              </Button>
-              <Button type="button" onClick={confirmSelection}>
-                Reveal card
-              </Button>
-            </div>
-          </section>
-        </div>
-      ) : null}
+      <InvitePanel
+        game={game}
+        roomUrl={roomUrl}
+        isHost={isHost}
+        pending={pending}
+        onFreeSeats={() => runAction(() => freeLeaderSeats(game.gameId))}
+      />
 
-      {game.winner && dismissedWinner !== game.winner ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-          <section
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="winner-title"
-            className={`w-full max-w-md rounded-2xl border-4 bg-white p-8 text-center shadow-2xl ${
-              game.winner === "red" ? "border-red-600" : "border-blue-600"
-            }`}
+      {selectedCard ? (
+        <Modal
+          labelledBy="confirm-card-title"
+          onClose={() => setSelection(null)}
+        >
+          <h2
+            id="confirm-card-title"
+            className="text-2xl font-black tracking-tight"
           >
-            <p className="text-sm font-bold tracking-widest text-slate-500 uppercase">
-              Game over
-            </p>
-            <h2 id="winner-title" className="mt-2 text-4xl font-black">
-              {game.winner === "red" ? "Red" : "Blue"} team wins!
-            </h2>
+            ¿Dan vuelta “{selectedCard.word}”?
+          </h2>
+          <p className="mt-3 leading-6 text-slate-300">
+            Juega el equipo {TEAM_NAMES[game.currentTeam]}. No se puede
+            deshacer.
+          </p>
+          <div className="mt-6 grid grid-cols-2 gap-3">
             <Button
               type="button"
-              size="lg"
-              className="mt-6"
-              onClick={() => setDismissedWinner(game.winner)}
+              variant="outline"
+              size="xl"
+              onClick={() => setSelection(null)}
             >
-              View board
+              Cancelar
             </Button>
-          </section>
-        </div>
+            <Button
+              type="button"
+              variant="accent"
+              size="xl"
+              onClick={() => {
+                setSelection(null);
+                runAction(() =>
+                  revealGameCard(game.gameId, game.turn, selectedCard.position),
+                );
+              }}
+            >
+              Dar vuelta
+            </Button>
+          </div>
+        </Modal>
+      ) : null}
+
+      {game.winner && dismissedRound !== game.round ? (
+        <Modal
+          labelledBy="winner-title"
+          onClose={() => setDismissedRound(game.round)}
+        >
+          <h2
+            id="winner-title"
+            className={`-mx-6 -mt-6 px-6 py-8 text-4xl font-black tracking-tight sm:-mx-7 sm:-mt-7 sm:px-7 ${game.winner === "red" ? "team-red" : "team-blue"}`}
+          >
+            Ganó el equipo {TEAM_NAMES[game.winner]}
+          </h2>
+          <p className="mt-5 leading-6 text-slate-300">
+            {isHost
+              ? "Podés repartir otro tablero en esta misma sala. Los líderes siguen siendo los mismos, salvo que los cambies."
+              : "Quien creó la sala puede arrancar otra partida. Quedate acá: el tablero nuevo aparece solo."}
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              size="xl"
+              className="flex-1"
+              onClick={() => setDismissedRound(game.round)}
+            >
+              Ver tablero
+            </Button>
+            {isHost ? (
+              <Button
+                type="button"
+                variant="accent"
+                size="xl"
+                className="flex-1"
+                disabled={pending}
+                onClick={() => runAction(() => dealNewRound(game.gameId))}
+              >
+                Jugar otra
+              </Button>
+            ) : null}
+          </div>
+        </Modal>
       ) : null}
     </>
   );

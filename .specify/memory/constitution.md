@@ -1,8 +1,10 @@
 <!--
 Sync Impact Report
-- Version change: 1.0.0 -> 1.0.1
-- Modified principles:
-  - II. Public and Secret Information Separation: clarified the intentional QR bearer-link exception
+- Version change: 1.0.1 -> 1.1.0
+- Modified principles (rationale: friends need to play remotely, see specs/002-online-rooms/spec.md):
+  - I. MVP Simplicity First: online rooms and polling sync are now in scope
+  - II. Public and Secret Information Separation: the leader link is host-only and limited to two seats
+  - VII. Prepared for Future Evolution: online mode is no longer a future capability
 - Added sections: none
 - Removed sections: none
 - Templates:
@@ -25,15 +27,15 @@ Sync Impact Report
 Implementation MUST favor the simplest explicit solution that satisfies observable MVP behavior.
 New infrastructure, patterns, services, and abstractions MUST solve a demonstrated current problem.
 Every proposal that adds complexity MUST identify that problem and explain why a simpler approach is
-insufficient. Matchmaking, chat, a global lobby, user accounts, advanced permissions, and complex
-remote multiplayer synchronization are outside the MVP. This keeps the first release maintainable
-and focused on the in-person shared-board experience.
+insufficient. Shared rooms opened by link, for in-person or remote play, are in scope and MUST sync by
+the simplest mechanism that works. Matchmaking, chat, a global lobby, user accounts, and advanced
+permissions are outside the MVP. This keeps the product maintainable and focused on the shared board.
 
 ### II. Public and Secret Information Separation
 The shared main screen MUST display only public game information. The secret leader key MUST be
 available only through a private leader view whose URL contains a sufficiently unpredictable access
-token. The shared screen MAY expose that private URL only as the payload of the visible QR code,
-because scanning the code is the intended casual in-room access mechanism. The token and card
+token, and only to a browser holding one of the room's two leader seats. That private URL MUST be
+offered only to the room's host, as a QR code or by copying it on request. The token and card
 assignments MUST NOT otherwise appear as readable text, public component props, serialized public
 application data, logs, or client bundles. Server endpoints and persistence access MUST return the
 minimum data required by each view. This separation prevents accidental disclosure while preserving
@@ -73,7 +75,7 @@ setting honest security expectations.
 
 ### VII. Prepared for Future Evolution
 Module boundaries and data contracts MUST permit later addition of authentication, game history,
-custom word lists, online mode, WebSockets, or relational persistence. Those future capabilities
+custom word lists, WebSockets, or relational persistence. Those future capabilities
 MUST NOT be implemented, preconfigured, or allowed to dominate current designs before a concrete
 requirement exists. Replaceable boundaries are preferred where they are already natural, but
 speculative interfaces and generalized frameworks are prohibited. This balances future change with
@@ -126,4 +128,4 @@ backward-incompatible way, MINOR for adding a principle or materially expanding 
 PATCH for clarifications without semantic change. Compliance MUST be reviewed whenever a feature is
 specified, planned, and approved for release.
 
-**Version**: 1.0.1 | **Ratified**: 2026-06-10 | **Last Amended**: 2026-06-10
+**Version**: 1.1.0 | **Ratified**: 2026-06-10 | **Last Amended**: 2026-12-30

@@ -16,6 +16,7 @@ import { WORLD_CUP_2026_WORDS } from "@/lib/game/words/world-cup-2026";
 const identity = {
   gameId: "00000000-0000-4000-8000-000000000001",
   leaderToken: "a".repeat(43),
+  hostToken: "h".repeat(43),
 };
 
 function sequenceRandom(values: number[]) {

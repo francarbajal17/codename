@@ -1,16 +1,21 @@
-import { timingSafeEqual } from "node:crypto";
-
-import { GAME_TTL_SECONDS, REDIS_GAME_KEY_PREFIX } from "@/lib/game/constants";
 import { isGameActive } from "@/lib/game/availability";
-import { toLeaderGameView, toPublicGameView } from "@/lib/game/projections";
+import { GAME_TTL_SECONDS, REDIS_GAME_KEY_PREFIX } from "@/lib/game/constants";
+import {
+  toLeaderGameView,
+  toLeadersReady,
+  toPublicGameView,
+} from "@/lib/game/projections";
+import { findLeaderTeam, tokensMatch } from "@/lib/game/seats";
 import type {
   GameLoadResult,
   GameRecord,
-  LeaderGameView,
+  LeaderAccess,
   PublicGameView,
 } from "@/lib/game/types";
-import { isValidLeaderToken, validateGameRecord } from "@/lib/game/validate";
+import { validateGameRecord } from "@/lib/game/validate";
 import { getGameStore, type GameStore } from "@/lib/persistence/redis";
+
+const MAX_WRITE_ATTEMPTS = 6;
 
 export function gameKey(gameId: string): string {
   return `${REDIS_GAME_KEY_PREFIX}${gameId}`;
@@ -24,6 +29,10 @@ export async function saveGame(
   await store.set(gameKey(record.gameId), record, { ex: GAME_TTL_SECONDS });
 }
 
+/**
+ * Applies an update without losing concurrent ones. Returning the same record
+ * from `update` means there is nothing to write.
+ */
 export async function updateGame(
   gameId: string,
   update: (record: GameRecord) => GameRecord,
@@ -31,24 +40,31 @@ export async function updateGame(
 ): Promise<
   { status: "updated"; game: GameRecord } | { status: "unavailable" }
 > {
-  const record = await loadGameRecord(gameId, store);
-  if (!record) return { status: "unavailable" };
+  for (let attempt = 0; attempt < MAX_WRITE_ATTEMPTS; attempt += 1) {
+    const record = await loadGameRecord(gameId, store);
+    if (!record) return { status: "unavailable" };
 
-  const remainingTtl = await store.ttl(gameKey(gameId));
-  if (remainingTtl <= 0) return { status: "unavailable" };
+    const next = update(record);
+    if (next === record) return { status: "updated", game: record };
 
-  const updated = validateGameRecord(update(record));
-  await store.set(gameKey(gameId), updated, { ex: remainingTtl });
-  return { status: "updated", game: updated };
+    const updated = validateGameRecord({
+      ...next,
+      version: record.version + 1,
+    });
+    if (await store.replace(gameKey(gameId), record.version, updated)) {
+      return { status: "updated", game: updated };
+    }
+  }
+  throw new Error("The game is receiving too many updates");
 }
 
 async function loadGameRecord(
   gameId: string,
   store: GameStore,
 ): Promise<GameRecord | null> {
+  const value = await store.get<unknown>(gameKey(gameId));
+  if (value === null) return null;
   try {
-    const value = await store.get<unknown>(gameKey(gameId));
-    if (value === null) return null;
     const record = validateGameRecord(value);
     return record.gameId === gameId && isGameActive(record) ? record : null;
   } catch {
@@ -66,33 +82,35 @@ export async function loadPublicGame(
     : { status: "unavailable" };
 }
 
-export async function loadGameForQr(
+/** Returns the leader token only to the browser that created the room. */
+export async function loadHostAccess(
   gameId: string,
+  hostToken: string | undefined,
   store: GameStore = getGameStore(),
-): Promise<{ gameId: string; leaderToken: string } | null> {
+): Promise<{ leaderToken: string } | null> {
+  if (!hostToken) return null;
   const record = await loadGameRecord(gameId, store);
-  return record
-    ? { gameId: record.gameId, leaderToken: record.leaderToken }
+  return record && tokensMatch(hostToken, record.hostToken)
+    ? { leaderToken: record.leaderToken }
     : null;
 }
 
-export async function loadLeaderGame(
+/**
+ * The leader link only opens the seat picker. Assignments are returned solely
+ * to a browser that also holds one of the room's two seat tokens.
+ */
+export async function loadLeaderAccess(
   gameId: string,
-  token: string,
+  leaderToken: string,
+  seatToken: string | undefined,
   store: GameStore = getGameStore(),
-): Promise<GameLoadResult<LeaderGameView>> {
-  if (!isValidLeaderToken(token)) return { status: "unavailable" };
+): Promise<LeaderAccess> {
   const record = await loadGameRecord(gameId, store);
-  if (!record) return { status: "unavailable" };
-
-  const supplied = Buffer.from(token);
-  const expected = Buffer.from(record.leaderToken);
-  if (
-    supplied.length !== expected.length ||
-    !timingSafeEqual(supplied, expected)
-  ) {
+  if (!record || !tokensMatch(leaderToken, record.leaderToken)) {
     return { status: "unavailable" };
   }
-
-  return { status: "available", game: toLeaderGameView(record) };
+  const team = findLeaderTeam(record, seatToken);
+  return team
+    ? { status: "available", team, game: toLeaderGameView(record) }
+    : { status: "seats", gameId, leadersReady: toLeadersReady(record) };
 }

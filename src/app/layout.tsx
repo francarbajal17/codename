@@ -1,15 +1,17 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "CodeName | Local team word game",
-    template: "%s | CodeName",
+    default: "El Código Futbolero",
+    template: "%s | El Código Futbolero",
   },
   description:
-    "Create a shared 5x5 word board and open the private leader key by QR code.",
-  applicationName: "CodeName",
+    "El juego de palabras por equipos para futboleros. Creá una sala, pasá el link y jugá con tus amigos por Discord o en persona.",
+  applicationName: "El Código Futbolero",
 };
+
+export const viewport: Viewport = { themeColor: "#050816" };
 
 export default function RootLayout({
   children,
@@ -17,7 +19,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="es" className="dark">
       <body className="min-h-screen antialiased">{children}</body>
     </html>
   );

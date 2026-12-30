@@ -38,4 +38,39 @@ describe("persisted game play", () => {
 
     expect(store.values.get(gameKey(record.gameId))!.ttl).toBe(1234);
   });
+
+  it("keeps every move when several arrive at the same time", async () => {
+    const store = new FakeRedis();
+    const record = buildGameRecord();
+    await saveGame(record, store);
+
+    await Promise.all(
+      [0, 1, 2, 3].map((position) =>
+        updateGame(
+          record.gameId,
+          (game) => revealCard(game, position).game,
+          store,
+        ),
+      ),
+    );
+
+    const result = await loadPublicGame(record.gameId, store);
+    expect(result).toMatchObject({ game: { version: 4 } });
+    if (result.status === "available") {
+      expect(
+        result.game.cards.filter((card) => card.revealedAssignment),
+      ).toHaveLength(4);
+    }
+  });
+
+  it("does not write when nothing changed", async () => {
+    const store = new FakeRedis();
+    const record = buildGameRecord();
+    await saveGame(record, store);
+    store.calls.length = 0;
+
+    await updateGame(record.gameId, (game) => game, store);
+
+    expect(store.calls.map((call) => call.operation)).toEqual(["get"]);
+  });
 });

@@ -1,271 +1,202 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 
 import { FOOTBALL_WORDS } from "@/lib/game/words/football";
 import { WORLD_CUP_2026_WORDS } from "@/lib/game/words/world-cup-2026";
-import { decodeLeaderQr } from "./helpers/qr";
+import {
+  claimSeat,
+  closeVisitors,
+  createRoom,
+  getLeaderUrl,
+  newVisitor,
+} from "./helpers/room";
 
-async function createGame(
-  page: import("@playwright/test").Page,
-  language: "English" | "Spanish" | "Fútbol general" | "Mundial 2026",
-) {
-  await page.goto("/");
-  await page.getByText(language, { exact: true }).click();
-  await page.getByRole("button", { name: /start game/i }).click();
-  await expect(page).toHaveURL(/\/games\/[0-9a-f-]{36}$/);
-  await expect(page.getByTestId("board-card")).toHaveCount(25);
+test.describe.configure({ mode: "parallel" });
+test.afterEach(closeVisitors);
+
+function hasClippedText(cards: Locator): Promise<boolean> {
+  return cards.evaluateAll((elements) =>
+    elements.some(
+      (card) =>
+        card.scrollWidth > card.clientWidth ||
+        card.scrollHeight > card.clientHeight,
+    ),
+  );
 }
 
-test("a host creates a secret-free public board and decodes its leader QR", async ({
+test("only the host sees the leader link, and only two leaders get in", async ({
   page,
-  browserName,
-}) => {
-  await createGame(page, "English");
-
-  await expect(page).toHaveURL(/\/games\/[0-9a-f-]{36}$/);
-  await expect(page.getByTestId("board-card")).toHaveCount(25);
-  await expect(page.getByText(/starts/i)).toBeVisible();
-
-  const html = await page.content();
-  expect(html).not.toContain("leaderToken");
-  expect(html).not.toContain('"assignment"');
-
-  const qr = page.getByTestId("leader-qr");
-  await expect(qr).toBeVisible();
-  const qrPath = await qr.getAttribute("src");
-  expect(qrPath).toBeTruthy();
-  const qrResponse = await page.request.get(qrPath!);
-  expect(qrResponse.status(), await qrResponse.text()).toBe(200);
-  expect(qrResponse.headers()["content-type"]).toContain("image/svg+xml");
-  const decoded = await decodeLeaderQr(page);
-  const gameId = page.url().split("/").at(-1);
-
-  const openLeaderLink = page.getByTestId("open-leader-key");
-  await expect(openLeaderLink).toHaveAttribute(
-    "href",
-    new RegExp(`/games/${gameId}/leader-open$`),
-  );
-  const [leaderTab] = await Promise.all([
-    page.context().waitForEvent("page"),
-    openLeaderLink.click(),
-  ]);
-  await leaderTab.waitForLoadState();
-  await expect(leaderTab).toHaveURL(decoded);
-  await expect(
-    leaderTab.getByRole("heading", { name: /leader key/i }),
-  ).toBeVisible();
-  await leaderTab.close();
-
-  expect(decoded).toMatch(
-    new RegExp(`/games/${gameId}/leader/[A-Za-z0-9_-]{43}$`),
-  );
-
-  const publicWords = await page.getByTestId("board-card").allTextContents();
-  await page.reload();
-  expect(await page.getByTestId("board-card").allTextContents()).toEqual(
-    publicWords,
-  );
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(decoded);
-  await expect(
-    page.getByRole("heading", { name: /leader key/i }),
-  ).toBeVisible();
-  await expect(page.getByTestId("leader-card")).toHaveCount(25);
-  expect(
-    await page
-      .getByTestId("leader-card")
-      .evaluateAll((cards) =>
-        cards.map((card) => card.getAttribute("data-word")),
-      ),
-  ).toEqual(publicWords);
-  const teamCounts = await Promise.all([
-    page.locator('[data-assignment="red"]').count(),
-    page.locator('[data-assignment="blue"]').count(),
-  ]);
-  expect(teamCounts.sort()).toEqual([8, 9]);
-  await expect(page.locator('[data-assignment="neutral"]')).toHaveCount(7);
-  await expect(page.locator('[data-assignment="bomb"]')).toHaveCount(1);
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth),
-  ).toBeLessThanOrEqual(390);
-
-  if (browserName === "chromium") {
-    await page.keyboard.press("Tab");
-    await expect(
-      page.getByRole("link", { name: /public board/i }),
-    ).toBeFocused();
-  }
-
-  const altered = decoded.replace(/.$/, (character) =>
-    character === "a" ? "b" : "a",
-  );
-  await page.goto(altered);
-  await expect(
-    page.getByRole("heading", { name: /game unavailable/i }),
-  ).toBeVisible();
-  await expect(page.getByTestId("leader-card")).toHaveCount(0);
-
-  await page.goto("/games/00000000-0000-4000-8000-000000000099");
-  await expect(
-    page.getByRole("heading", { name: /game unavailable/i }),
-  ).toBeVisible();
-  await page.getByRole("link", { name: /start a new game/i }).click();
-  await expect(page).toHaveURL("/");
-
-  await page.goto(`/games/${gameId}/leader`);
-  await expect(
-    page.getByRole("heading", { name: /game unavailable/i }),
-  ).toBeVisible();
-});
-
-test("two browser groups remain independent", async ({
   browser,
-  browserName,
 }) => {
-  test.skip(
-    browserName !== "chromium",
-    "Cross-context isolation is covered once in Chromium.",
+  await createRoom(page, "Fútbol general");
+  const leaderUrl = await getLeaderUrl(page);
+  const roomUrl = page.url();
+  expect(leaderUrl).toMatch(
+    new RegExp(`^${roomUrl}/leader/[A-Za-z0-9_-]{43}$`),
   );
-  const firstContext = await browser.newContext();
-  const secondContext = await browser.newContext();
-  const firstPage = await firstContext.newPage();
-  const secondPage = await secondContext.newPage();
 
-  await Promise.all([
-    createGame(firstPage, "English"),
-    createGame(secondPage, "Spanish"),
-  ]);
-  const [firstUrl, secondUrl] = [firstPage.url(), secondPage.url()];
-  expect(firstUrl).not.toBe(secondUrl);
+  const guest = await newVisitor(browser, roomUrl);
+  await expect(guest.getByTestId("board-card")).toHaveCount(25);
+  await expect(guest.getByTestId("leader-qr")).toHaveCount(0);
+  expect((await guest.request.get(`${roomUrl}/leader-qr`)).status()).toBe(404);
+  expect((await guest.request.get(`${roomUrl}/leader-open`)).url()).toBe(
+    `${roomUrl}/leader`,
+  );
 
-  const [firstWords, secondWords] = await Promise.all([
-    firstPage.getByTestId("board-card").allTextContents(),
-    secondPage.getByTestId("board-card").allTextContents(),
-  ]);
-  const [firstLeaderResponse, secondLeaderResponse] = await Promise.all([
-    firstPage.request.get(`${firstUrl}/leader-open`),
-    secondPage.request.get(`${secondUrl}/leader-open`),
-  ]);
-  const firstLeader = firstLeaderResponse.url();
-  const secondLeader = secondLeaderResponse.url();
-  expect(firstWords).not.toEqual(secondWords);
-  expect(firstLeader).not.toBe(secondLeader);
+  const red = await newVisitor(browser, leaderUrl);
+  await expect(red.getByTestId("leader-card")).toHaveCount(0);
+  await claimSeat(red, "rojo");
+  await expect(red.getByTestId("leader-card")).toHaveCount(25);
+  await expect(red.locator('[data-assignment="bomb"]')).toHaveCount(1);
+  await expect(page.getByText("Líder rojo listo")).toBeVisible();
 
-  const secondToken = secondLeader.split("/").at(-1);
-  await firstPage.goto(`${firstUrl}/leader/${secondToken}`);
+  const blue = await newVisitor(browser, leaderUrl);
   await expect(
-    firstPage.getByRole("heading", { name: /game unavailable/i }),
+    blue.getByRole("button", { name: /equipo rojo/i }),
+  ).toBeDisabled();
+  await claimSeat(blue, "azul");
+
+  const third = await newVisitor(browser, leaderUrl);
+  await expect(
+    third.getByRole("heading", { name: "Ya hay dos líderes" }),
   ).toBeVisible();
+  await expect(third.getByRole("button", { name: /equipo/i })).toHaveCount(0);
+  expect((await third.request.get(`${leaderUrl}/state`)).status()).toBe(403);
 
-  await Promise.all([firstContext.close(), secondContext.close()]);
+  await red.reload();
+  await expect(red.getByTestId("leader-card")).toHaveCount(25);
+
+  await page.getByRole("button", { name: "Cambiar líderes" }).click();
+  await expect(
+    red.getByRole("heading", { name: "Ya no sos líder" }),
+  ).toBeVisible();
 });
 
-test("football themes create distinct themed boards", async ({ page }) => {
-  await createGame(page, "Fútbol general");
-  const generalWords = await page.getByTestId("board-card").allTextContents();
-  expect(
-    generalWords.every((word) => new Set<string>(FOOTBALL_WORDS).has(word)),
-  ).toBe(true);
-  expect(
-    await page
-      .getByTestId("board-card")
-      .evaluateAll((cards) =>
-        cards.some(
-          (card) =>
-            card.scrollWidth > card.clientWidth ||
-            card.scrollHeight > card.clientHeight,
-        ),
-      ),
-  ).toBe(false);
-
-  await createGame(page, "Mundial 2026");
-  const worldCupWords = await page.getByTestId("board-card").allTextContents();
-  expect(
-    worldCupWords.every((word) =>
-      new Set<string>(WORLD_CUP_2026_WORDS).has(word),
-    ),
-  ).toBe(true);
-  expect(
-    await page
-      .getByTestId("board-card")
-      .evaluateAll((cards) =>
-        cards.some(
-          (card) =>
-            card.scrollWidth > card.clientWidth ||
-            card.scrollHeight > card.clientHeight,
-        ),
-      ),
-  ).toBe(false);
-  expect(worldCupWords).not.toEqual(generalWords);
-});
-
-test("a game can pass turns, reveal a card, and end on the bomb", async ({
+test("moves, turns, timer and new rounds reach every screen", async ({
   page,
-  browserName,
+  browser,
 }) => {
-  test.skip(browserName !== "chromium", "Gameplay interaction runs once.");
-  await createGame(page, "English");
+  await createRoom(page, "Fútbol general");
+  const guest = await newVisitor(browser, page.url());
+  const leader = await newVisitor(browser, await getLeaderUrl(page));
+  await claimSeat(leader, "rojo");
 
   await expect(page.getByTestId("turn-timer")).toHaveText("2:00");
-  const controls = page.getByRole("region", { name: "Turn controls" });
-  const startingTeam = (await controls.innerText()).includes("Red team")
-    ? "red"
-    : "blue";
+  await page.getByRole("button", { name: "Arrancar reloj" }).click();
+  await expect(guest.getByRole("button", { name: "Pausar" })).toBeVisible();
+  await expect(guest.getByTestId("turn-timer")).not.toHaveText("2:00");
+  await guest.getByRole("button", { name: "Pausar" }).click();
+  await expect(page.getByRole("button", { name: "Seguir" })).toBeVisible();
+  await page.getByRole("button", { name: "Reiniciar reloj" }).click();
+  await expect(guest.getByTestId("turn-timer")).toHaveText("2:00");
 
-  await page.waitForTimeout(1100);
-  await expect(page.getByTestId("turn-timer")).toHaveText("2:00");
-  await page.getByRole("button", { name: "Start timer" }).click();
-  await page.waitForTimeout(1100);
-  await expect(page.getByTestId("turn-timer")).toHaveText("1:59");
-  await page.getByRole("button", { name: "Pause" }).click();
-  await page.getByRole("button", { name: "Reset timer" }).click();
-  await expect(page.getByTestId("turn-timer")).toHaveText("2:00");
-  await page.waitForTimeout(1100);
-  await expect(page.getByTestId("turn-timer")).toHaveText("2:00");
+  const redStarts = await page
+    .getByTestId("score-red")
+    .getByText("Juega")
+    .isVisible();
+  const [team, rival] = redStarts ? ["red", "blue"] : ["blue", "red"];
+  await page.getByRole("button", { name: "Pasar turno" }).click();
+  await expect(
+    guest.getByTestId(`score-${rival}`).getByText("Juega"),
+  ).toBeVisible();
+  await expect(guest.getByTestId("turn-notice")).toBeVisible();
 
-  const [leaderPage] = await Promise.all([
-    page.context().waitForEvent("page"),
-    page.getByTestId("open-leader-key").click(),
-  ]);
-  await leaderPage.waitForLoadState();
-  const wrongCardPosition = await leaderPage
-    .locator(`[data-assignment="${startingTeam}"]`)
+  const position = await leader
+    .locator(`[data-assignment="${team}"]`)
     .first()
     .getAttribute("data-position");
-  const bombPosition = await leaderPage
+  await guest.locator(`[data-position="${position}"]`).click();
+  const cancel = guest.getByRole("button", { name: "Cancelar" });
+  await expect(cancel).toBeVisible();
+  const [text, background] = await cancel.evaluate((button) => {
+    const style = getComputedStyle(button);
+    return [style.color, style.backgroundColor];
+  });
+  expect(text).not.toBe(background);
+  await cancel.click();
+  await expect(guest.getByRole("alertdialog")).toHaveCount(0);
+
+  await guest.locator(`[data-position="${position}"]`).click();
+  await guest.getByRole("button", { name: "Dar vuelta" }).click();
+  for (const screen of [guest, page]) {
+    await expect(
+      screen.locator(`[data-position="${position}"]`),
+    ).toHaveAttribute("data-assignment", team);
+    await expect(screen.getByTestId(`score-${team}`)).toContainText("8");
+  }
+  await expect(leader.locator(`[data-position="${position}"]`)).toHaveAttribute(
+    "data-revealed",
+    "true",
+  );
+
+  const bomb = await leader
     .locator('[data-assignment="bomb"]')
     .getAttribute("data-position");
-  await leaderPage.close();
+  await page.locator(`[data-position="${bomb}"]`).click();
+  await page.getByRole("button", { name: "Dar vuelta" }).click();
+  for (const screen of [page, guest]) {
+    await expect(screen.getByRole("alertdialog")).toContainText(
+      `Ganó el equipo ${rival === "red" ? "rojo" : "azul"}`,
+    );
+  }
+  await expect(guest.getByRole("button", { name: "Jugar otra" })).toHaveCount(
+    0,
+  );
 
-  await page.getByRole("button", { name: "Pass turn" }).click();
-  await expect(controls).toContainText(
-    startingTeam === "red" ? "Blue team" : "Red team",
-  );
-  await expect(page.getByTestId("turn-notice")).toHaveText(
-    startingTeam === "red" ? "Turno equipo azul" : "Turno equipo rojo",
-  );
-  await expect(page.getByTestId("turn-timer")).toHaveText("2:00");
+  const words = await page.getByTestId("board-card").allTextContents();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Jugar otra" })
+    .click();
+  await expect(guest.getByRole("alertdialog")).toHaveCount(0);
+  const nextWords = await guest.getByTestId("board-card").allTextContents();
+  expect(nextWords).not.toEqual(words);
+  await expect(page.getByTestId("board-card")).toHaveText(nextWords);
+  await expect
+    .poll(() =>
+      leader
+        .getByTestId("leader-card")
+        .evaluateAll((cards) =>
+          cards.map((card) => card.getAttribute("data-word")),
+        ),
+    )
+    .toEqual(nextWords);
+});
 
-  const wrongCard = page.locator(`[data-position="${wrongCardPosition}"]`);
-  await wrongCard.click();
-  await page.getByRole("button", { name: "Reveal card" }).click();
-  await expect(wrongCard).toHaveAttribute("data-assignment", startingTeam);
-  await expect(controls).toContainText(
-    startingTeam === "red" ? "Red team" : "Blue team",
-  );
-  await expect(page.getByTestId("turn-notice")).toHaveText(
-    startingTeam === "red" ? "Turno equipo rojo" : "Turno equipo azul",
-  );
-  await expect(page.getByTestId("turn-notice")).toBeHidden({ timeout: 3500 });
+test("broken and expired links offer a way back", async ({ page }) => {
+  await createRoom(page, "Palabras en español");
+  const leaderUrl = await getLeaderUrl(page);
+  const roomUrl = page.url();
+  for (const url of [
+    leaderUrl.replace(/.$/, (last) => (last === "A" ? "E" : "A")),
+    `${roomUrl}/leader`,
+    "/games/00000000-0000-4000-8000-000000000099",
+  ]) {
+    await page.goto(url);
+    await expect(
+      page.getByRole("heading", { name: "Esta sala no está disponible" }),
+    ).toBeVisible();
+  }
+  await page.getByRole("link", { name: "Crear una sala" }).click();
+  await expect(page).toHaveURL("/");
+});
 
-  const bombCard = page.locator(`[data-position="${bombPosition}"]`);
-  await bombCard.click();
-  await expect(page.getByRole("alertdialog")).toContainText(
-    "Are you sure you want to reveal this card?",
-  );
-  await page.getByRole("button", { name: "Reveal card" }).click();
-
-  await expect(bombCard).toHaveAttribute("data-assignment", "bomb");
-  await expect(page.getByRole("alertdialog")).toContainText(
-    startingTeam === "red" ? "Blue team wins!" : "Red team wins!",
-  );
+test("football themes use their own words without clipping", async ({
+  page,
+}) => {
+  for (const [theme, list] of [
+    ["Fútbol general", FOOTBALL_WORDS],
+    ["Mundial 2026", WORLD_CUP_2026_WORDS],
+  ] as const) {
+    await createRoom(page, theme);
+    const cards = page.getByTestId("board-card");
+    const words = await cards.allTextContents();
+    expect(words.every((word) => new Set<string>(list).has(word))).toBe(true);
+    expect(await hasClippedText(cards)).toBe(false);
+    await page.setViewportSize({ width: 360, height: 780 });
+    expect(await hasClippedText(cards)).toBe(false);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(360);
+    await page.setViewportSize({ width: 1280, height: 720 });
+  }
 });

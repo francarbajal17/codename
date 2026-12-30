@@ -1,7 +1,8 @@
 export interface ServerEnv {
   redisUrl: string;
   redisToken: string;
-  appOrigin: string;
+  /** Optional canonical origin. When absent, links use the request's host. */
+  appOrigin: string | undefined;
   useLocalStore: boolean;
 }
 
@@ -21,24 +22,18 @@ function requireUrl(name: string, value: string | undefined): string {
 
 export function parseServerEnv(source: EnvSource): ServerEnv {
   const isProduction = source.NODE_ENV === "production";
-  const hasRedisUrl = Boolean(source.UPSTASH_REDIS_REST_URL);
-  const hasRedisToken = Boolean(source.UPSTASH_REDIS_REST_TOKEN);
+  // The Vercel Marketplace integration provides the KV_* names.
+  const redisUrl = source.UPSTASH_REDIS_REST_URL || source.KV_REST_API_URL;
+  const redisToken =
+    source.UPSTASH_REDIS_REST_TOKEN || source.KV_REST_API_TOKEN;
   const useLocalStore =
     !isProduction &&
-    (source.E2E_USE_MEMORY_REDIS === "1" || (!hasRedisUrl && !hasRedisToken));
+    (source.E2E_USE_MEMORY_REDIS === "1" || (!redisUrl && !redisToken));
 
-  const vercelOrigin = source.VERCEL_URL
-    ? `https://${source.VERCEL_URL}`
-    : undefined;
   const appOrigin = source.APP_ORIGIN
     ? requireUrl("APP_ORIGIN", source.APP_ORIGIN)
-    : vercelOrigin
-      ? requireUrl("VERCEL_URL", vercelOrigin)
-      : isProduction
-        ? requireUrl("APP_ORIGIN", undefined)
-        : "http://192.168.1.234:3000";
-
-  if (isProduction && !appOrigin.startsWith("https://")) {
+    : undefined;
+  if (isProduction && appOrigin && !appOrigin.startsWith("https://")) {
     throw new Error("APP_ORIGIN must use HTTPS in production");
   }
 
@@ -51,21 +46,13 @@ export function parseServerEnv(source: EnvSource): ServerEnv {
     };
   }
 
-  return {
-    redisUrl: requireUrl(
-      "UPSTASH_REDIS_REST_URL",
-      source.UPSTASH_REDIS_REST_URL,
-    ),
-    redisToken:
-      source.UPSTASH_REDIS_REST_TOKEN ??
-      (() => {
-        throw new Error(
-          "Missing required environment variable: UPSTASH_REDIS_REST_TOKEN",
-        );
-      })(),
-    appOrigin,
-    useLocalStore,
-  };
+  const url = requireUrl("UPSTASH_REDIS_REST_URL", redisUrl);
+  if (!redisToken) {
+    throw new Error(
+      "Missing required environment variable: UPSTASH_REDIS_REST_TOKEN",
+    );
+  }
+  return { redisUrl: url, redisToken, appOrigin, useLocalStore };
 }
 
 let cachedEnv: ServerEnv | undefined;

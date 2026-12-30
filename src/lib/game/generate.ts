@@ -6,6 +6,7 @@ import {
   NEUTRAL_CARD_COUNT,
   OTHER_TEAM_CARD_COUNT,
   STARTING_TEAM_CARD_COUNT,
+  TURN_MS,
 } from "@/lib/game/constants";
 import { choose, shuffle, type RandomSource } from "@/lib/game/random";
 import type {
@@ -29,6 +30,7 @@ interface GenerateGameOptions {
   language: WordListLanguage;
   gameId: string;
   leaderToken: string;
+  hostToken: string;
   now: Date;
   random: RandomSource;
   words?: readonly string[];
@@ -86,6 +88,12 @@ export function generateGame(options: GenerateGameOptions): GameRecord {
 
   return {
     schemaVersion: GAME_SCHEMA_VERSION,
+    version: 0,
+    round: 1,
+    turn: 1,
+    timer: { endsAt: null, remainingMs: TURN_MS },
+    hostToken: options.hostToken,
+    leaders: { red: null, blue: null },
     gameId: options.gameId,
     language: options.language,
     startingTeam,
@@ -100,5 +108,27 @@ export function generateGame(options: GenerateGameOptions): GameRecord {
     winner: null,
     createdAt,
     expiresAt: new Date(options.now.getTime() + GAME_TTL_MS).toISOString(),
+  };
+}
+
+/** Deals a new board in the same room, keeping its links, seats, and expiry. */
+export function startNewRound(
+  game: GameRecord,
+  random: RandomSource,
+): GameRecord {
+  const next = generateGame({
+    language: game.language,
+    gameId: game.gameId,
+    leaderToken: game.leaderToken,
+    hostToken: game.hostToken,
+    now: new Date(game.createdAt),
+    random,
+  });
+  return {
+    ...next,
+    version: game.version,
+    round: game.round + 1,
+    turn: game.turn + 1,
+    leaders: game.leaders,
   };
 }

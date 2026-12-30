@@ -1,7 +1,8 @@
 import QRCode from "qrcode";
 
-import { getServerEnv } from "@/lib/config/env";
-import { loadGameForQr } from "@/lib/persistence/games";
+import { getRequestOrigin } from "@/lib/config/origin";
+import { loadHostAccess } from "@/lib/persistence/games";
+import { readRoomCookie } from "@/lib/room-cookies";
 
 const NO_STORE = "private, no-store, max-age=0";
 export async function GET(
@@ -9,7 +10,10 @@ export async function GET(
   { params }: { params: Promise<{ gameId: string }> },
 ) {
   const { gameId } = await params;
-  const access = await loadGameForQr(gameId);
+  const access = await loadHostAccess(
+    gameId,
+    await readRoomCookie("host", gameId),
+  );
   if (!access) {
     return new Response(null, {
       status: 404,
@@ -17,7 +21,7 @@ export async function GET(
     });
   }
 
-  const destination = `${getServerEnv().appOrigin}/games/${access.gameId}/leader/${access.leaderToken}`;
+  const destination = `${await getRequestOrigin()}/games/${gameId}/leader/${access.leaderToken}`;
   const svg = (
     await QRCode.toString(destination, {
       type: "svg",
@@ -25,7 +29,7 @@ export async function GET(
       margin: 4,
       errorCorrectionLevel: "M",
     })
-  ).replace(">", "><title>Scan to open the private leader key</title>");
+  ).replace(">", "><title>Escaneá para entrar como líder</title>");
 
   return new Response(svg, {
     headers: {

@@ -14,19 +14,21 @@ export async function decodeLeaderQr(page: Page): Promise<string> {
     );
     if (!image) throw new Error("QR image not found");
     await image.decode();
-    try {
-      return (await reader.decodeFromImageUrl(image.src)).getText();
-    } catch {
-      // Retry from a larger raster when the browser decodes the SVG at its display size.
+    // ZXing misreads some valid codes at a given size, so try several.
+    for (const size of [1024, 900, 768, 640, 512, 1280, 420]) {
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Canvas context unavailable");
+      context.drawImage(image, 0, 0, size, size);
+      try {
+        return reader.decodeFromCanvas(canvas).getText();
+      } catch {
+        // Try the next size.
+      }
     }
-    const canvas = document.createElement("canvas");
-    canvas.width = 1024;
-    canvas.height = 1024;
-    const context = canvas.getContext("2d");
-    if (!context) throw new Error("Canvas context unavailable");
-    context.imageSmoothingEnabled = false;
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return reader.decodeFromCanvas(canvas).getText();
+    throw new Error("The QR code could not be decoded");
   });
 }
 
@@ -34,7 +36,6 @@ declare global {
   interface Window {
     ZXingBrowser: {
       BrowserQRCodeReader: new () => {
-        decodeFromImageUrl(url: string): Promise<{ getText(): string }>;
         decodeFromCanvas(canvas: HTMLCanvasElement): { getText(): string };
       };
     };

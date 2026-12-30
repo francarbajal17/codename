@@ -6,6 +6,7 @@ export function createGameId(): string {
   return randomUUID();
 }
 
-export function createLeaderToken(): string {
+/** Creates an unguessable bearer token for leaders, hosts, and seats. */
+export function createToken(): string {
   return randomBytes(LEADER_TOKEN_BYTES).toString("base64url");
 }

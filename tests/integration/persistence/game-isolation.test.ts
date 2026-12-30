@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import { generateGame } from "@/lib/game/generate";
-import { createGameId, createLeaderToken } from "@/lib/game/identity";
+import { createGameId, createToken } from "@/lib/game/identity";
 import { secureRandom } from "@/lib/game/random";
 import {
   gameKey,
-  loadLeaderGame,
+  loadLeaderAccess,
   loadPublicGame,
   saveGame,
 } from "@/lib/persistence/games";
@@ -19,7 +19,8 @@ describe("game isolation", () => {
       generateGame({
         language: "en",
         gameId: createGameId(),
-        leaderToken: createLeaderToken(),
+        leaderToken: createToken(),
+        hostToken: createToken(),
         now: new Date(),
         random: secureRandom,
       }),
@@ -27,7 +28,9 @@ describe("game isolation", () => {
 
     await Promise.all(games.map((game) => saveGame(game, store)));
     const privateViews = await Promise.all(
-      games.map((game) => loadLeaderGame(game.gameId, game.leaderToken, store)),
+      games.map((game) =>
+        loadLeaderAccess(game.gameId, game.leaderToken, undefined, store),
+      ),
     );
 
     expect(new Set(games.map((game) => game.gameId))).toHaveLength(100);
@@ -40,7 +43,7 @@ describe("game isolation", () => {
         games.map((game) => game.cards.map((card) => card.word).join("|")),
       ),
     ).toHaveLength(100);
-    expect(privateViews.every((result) => result.status === "available")).toBe(
+    expect(privateViews.every((result) => result.status === "seats")).toBe(
       true,
     );
   });
@@ -55,7 +58,7 @@ describe("game isolation", () => {
     await Promise.all([saveGame(first, store), saveGame(second, store)]);
 
     await expect(
-      loadLeaderGame(first.gameId, second.leaderToken, store),
+      loadLeaderAccess(first.gameId, second.leaderToken, undefined, store),
     ).resolves.toEqual({
       status: "unavailable",
     });

@@ -19,8 +19,8 @@ test("public responses and bundles contain no leader token or assignments", asyn
   });
 
   await page.goto("/");
-  await page.getByText("English", { exact: true }).click();
-  await page.getByRole("button", { name: /start game/i }).click();
+  await page.getByText("Palabras en inglés", { exact: true }).click();
+  await page.getByRole("button", { name: /crear sala/i }).click();
   await expect(page.getByTestId("board-card")).toHaveCount(25);
 
   const publicText = [

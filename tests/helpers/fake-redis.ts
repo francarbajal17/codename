@@ -26,8 +26,20 @@ export class FakeRedis implements GameStore {
     return "OK";
   }
 
-  async ttl(key: string): Promise<number> {
-    this.calls.push({ key, operation: "ttl" });
-    return this.values.get(key)?.ttl ?? -2;
+  async replace(
+    key: string,
+    expectedVersion: number,
+    value: unknown,
+  ): Promise<boolean> {
+    this.calls.push({ key, operation: "replace" });
+    const stored = this.values.get(key);
+    if (
+      (stored?.value as { version?: number })?.version !== expectedVersion ||
+      !stored
+    ) {
+      return false;
+    }
+    this.values.set(key, { value: structuredClone(value), ttl: stored.ttl });
+    return true;
   }
 }

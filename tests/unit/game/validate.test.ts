@@ -65,6 +65,7 @@ describe("validateGameRecord", () => {
         language: "en",
         gameId: "00000000-0000-4000-8000-000000000001",
         leaderToken: "a".repeat(43),
+        hostToken: "h".repeat(43),
         now: new Date("2026-06-10T12:00:00.000Z"),
         random: () => 0.5,
         words: Array(25).fill("duplicate"),
@@ -77,6 +78,19 @@ describe("validateGameRecord", () => {
     ["game ID", () => ({ ...buildGameRecord(), gameId: "invalid" })],
     ["language", () => ({ ...buildGameRecord(), language: "fr" })],
     ["starting team", () => ({ ...buildGameRecord(), startingTeam: "green" })],
+    ["host token", () => ({ ...buildGameRecord(), hostToken: "short" })],
+    ["version", () => ({ ...buildGameRecord(), version: -1 })],
+    [
+      "timer",
+      () => ({
+        ...buildGameRecord(),
+        timer: { endsAt: "soon", remainingMs: 1 },
+      }),
+    ],
+    [
+      "leader seat",
+      () => ({ ...buildGameRecord(), leaders: { red: "short", blue: null } }),
+    ],
     ["card count", () => ({ ...buildGameRecord(), cards: [] })],
     ["leader token", () => ({ ...buildGameRecord(), leaderToken: "short" })],
     [

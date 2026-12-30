@@ -7,12 +7,14 @@ import {
   NEUTRAL_CARD_COUNT,
   OTHER_TEAM_CARD_COUNT,
   STARTING_TEAM_CARD_COUNT,
+  TURN_MS,
 } from "@/lib/game/constants";
 import type {
   BoardCard,
   CardAssignment,
   GameRecord,
   Team,
+  TurnTimer,
   WordListLanguage,
 } from "@/lib/game/types";
 import { CARD_ASSIGNMENTS } from "@/lib/game/types";
@@ -52,6 +54,38 @@ function isAssignment(value: unknown): value is CardAssignment {
   return CARD_ASSIGNMENTS.includes(value as CardAssignment);
 }
 
+function isCounter(value: unknown, minimum: number): value is number {
+  return Number.isInteger(value) && (value as number) >= minimum;
+}
+
+function validateTimer(value: unknown): TurnTimer {
+  assert(value !== null && typeof value === "object", "Invalid timer");
+  const { endsAt, remainingMs } = value as Record<string, unknown>;
+  assert(
+    typeof remainingMs === "number" &&
+      remainingMs >= 0 &&
+      remainingMs <= TURN_MS,
+    "Invalid timer",
+  );
+  assert(
+    endsAt === null ||
+      (typeof endsAt === "string" && Number.isFinite(Date.parse(endsAt))),
+    "Invalid timer",
+  );
+  return { endsAt, remainingMs };
+}
+
+function validateLeaders(value: unknown): GameRecord["leaders"] {
+  assert(value !== null && typeof value === "object", "Invalid leaders");
+  const { red, blue } = value as Record<string, unknown>;
+  assert(isSeat(red) && isSeat(blue), "Invalid leaders");
+  return { red, blue };
+}
+
+function isSeat(value: unknown): value is string | null {
+  return value === null || (typeof value === "string" && isValidToken(value));
+}
+
 function validateCard(value: unknown): BoardCard {
   assert(value !== null && typeof value === "object", "Invalid card");
   const card = value as Record<string, unknown>;
@@ -81,12 +115,18 @@ export function validateGameRecord(value: unknown): GameRecord {
     "Invalid card count",
   );
   assert(
-    typeof record.leaderToken === "string" &&
-      TOKEN_PATTERN.test(record.leaderToken) &&
-      Buffer.from(record.leaderToken, "base64url").length ===
-        LEADER_TOKEN_BYTES,
+    typeof record.leaderToken === "string" && isValidToken(record.leaderToken),
     "Invalid leader token",
   );
+  assert(
+    typeof record.hostToken === "string" && isValidToken(record.hostToken),
+    "Invalid host token",
+  );
+  assert(isCounter(record.version, 0), "Invalid version");
+  assert(isCounter(record.round, 1), "Invalid round");
+  assert(isCounter(record.turn, 1), "Invalid turn");
+  const timer = validateTimer(record.timer);
+  const leaders = validateLeaders(record.leaders);
   assert(typeof record.createdAt === "string", "Invalid creation timestamp");
   assert(typeof record.expiresAt === "string", "Invalid expiration timestamp");
   assert(Array.isArray(record.revealedPositions), "Invalid revealed cards");
@@ -149,6 +189,12 @@ export function validateGameRecord(value: unknown): GameRecord {
 
   return {
     schemaVersion: GAME_SCHEMA_VERSION,
+    version: record.version,
+    round: record.round,
+    turn: record.turn,
+    timer,
+    hostToken: record.hostToken,
+    leaders,
     gameId: record.gameId,
     language,
     startingTeam: record.startingTeam,
@@ -162,7 +208,7 @@ export function validateGameRecord(value: unknown): GameRecord {
   };
 }
 
-export function isValidLeaderToken(value: string): boolean {
+export function isValidToken(value: string): boolean {
   return (
     TOKEN_PATTERN.test(value) &&
     Buffer.from(value, "base64url").length === LEADER_TOKEN_BYTES

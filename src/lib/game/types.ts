@@ -18,8 +18,23 @@ export interface BoardCard {
   assignment: CardAssignment;
 }
 
+export interface TurnTimer {
+  /** ISO timestamp while running, or null while paused. */
+  endsAt: string | null;
+  remainingMs: number;
+}
+
 export interface GameRecord {
   schemaVersion: number;
+  /** Increments on every write; used for optimistic concurrency and syncing. */
+  version: number;
+  round: number;
+  /** Increments on every turn change so stale actions can be ignored. */
+  turn: number;
+  timer: TurnTimer;
+  hostToken: string;
+  /** Private seat token held by each team's leader, or null while free. */
+  leaders: Record<Team, string | null>;
   gameId: string;
   language: WordListLanguage;
   startingTeam: Team;
@@ -39,6 +54,11 @@ export interface PublicBoardCard {
 }
 
 export interface PublicGameView {
+  version: number;
+  round: number;
+  turn: number;
+  timer: TurnTimer;
+  leadersReady: Record<Team, boolean>;
   gameId: string;
   language: WordListLanguage;
   startingTeam: Team;
@@ -46,7 +66,6 @@ export interface PublicGameView {
   cards: PublicBoardCard[];
   winner: Team | null;
   expiresAt: string;
-  qrImagePath: string;
 }
 
 export interface LeaderBoardCard extends PublicBoardCard {
@@ -54,6 +73,8 @@ export interface LeaderBoardCard extends PublicBoardCard {
 }
 
 export interface LeaderGameView {
+  version: number;
+  round: number;
   gameId: string;
   language: WordListLanguage;
   startingTeam: Team;
@@ -63,6 +84,11 @@ export interface LeaderGameView {
   winner: Team | null;
   expiresAt: string;
 }
+
+export type LeaderAccess =
+  | { status: "unavailable" }
+  | { status: "seats"; gameId: string; leadersReady: Record<Team, boolean> }
+  | { status: "available"; team: Team; game: LeaderGameView };
 
 export type GameLoadResult<T> =
   | { status: "available"; game: T }

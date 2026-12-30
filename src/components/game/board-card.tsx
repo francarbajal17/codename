@@ -1,15 +1,23 @@
+import { Bomb, Check } from "lucide-react";
+
 import type {
   CardAssignment,
   LeaderBoardCard,
   PublicBoardCard,
 } from "@/lib/game/types";
 
-const revealedStyles: Record<CardAssignment, string> = {
-  red: "border-red-300/50 bg-gradient-to-br from-red-500 to-rose-700 text-white shadow-[0_14px_32px_rgba(225,29,72,0.25)]",
-  blue: "border-blue-300/50 bg-gradient-to-br from-blue-500 to-indigo-700 text-white shadow-[0_14px_32px_rgba(37,99,235,0.25)]",
-  neutral:
-    "border-stone-300/50 bg-gradient-to-br from-stone-200 to-stone-400 text-stone-950",
-  bomb: "border-slate-500 bg-gradient-to-br from-slate-800 to-black text-white shadow-[0_14px_36px_rgba(0,0,0,0.5)]",
+const TEAM_STYLES: Record<CardAssignment, string> = {
+  red: "team-red",
+  blue: "team-blue",
+  neutral: "team-neutral",
+  bomb: "team-bomb",
+};
+
+const LABELS: Record<CardAssignment, string> = {
+  red: "equipo rojo",
+  blue: "equipo azul",
+  neutral: "neutral",
+  bomb: "bomba",
 };
 
 export function BoardCard({
@@ -22,72 +30,67 @@ export function BoardCard({
   onSelect: (card: PublicBoardCard) => void;
 }) {
   const assignment = card.revealedAssignment;
-  const revealed = assignment !== undefined;
   return (
-    <li>
+    <li className="min-w-0">
       <button
         type="button"
         data-testid="board-card"
         data-position={card.position}
-        data-revealed={revealed || undefined}
         data-assignment={assignment}
-        disabled={disabled || revealed}
+        disabled={disabled || Boolean(assignment)}
         onClick={() => onSelect(card)}
-        className={`board-tile flex min-h-16 w-full items-center justify-center rounded-xl border px-1.5 py-2 text-center text-[clamp(0.68rem,1.25vw,1.25rem)] font-black tracking-wide uppercase transition duration-300 sm:min-h-20 sm:px-2 lg:min-h-24 ${
-          revealed
-            ? revealedStyles[assignment]
-            : "border-white/50 bg-gradient-to-br from-[#fffdf5] to-[#eee7d6] text-slate-900 shadow-[0_8px_0_#c9bfa8,0_14px_28px_rgba(2,6,23,0.28)] hover:-translate-y-1 hover:rotate-[0.35deg] hover:border-white hover:shadow-[0_11px_0_#c9bfa8,0_20px_36px_rgba(2,6,23,0.4)] active:translate-y-1 active:shadow-[0_3px_0_#c9bfa8]"
-        } disabled:cursor-default disabled:hover:translate-y-0`}
         aria-label={
-          revealed
-            ? `${card.word}, revealed as ${assignment}`
-            : `Select ${card.word}`
+          assignment ? `${card.word}, ${LABELS[assignment]}` : card.word
         }
+        className={`word relative flex h-18 w-full items-center justify-center rounded-xl border px-0.5 text-center text-[clamp(0.68rem,min(1.45vw,2.9vh),1.6rem)] transition duration-300 sm:h-22 sm:px-2 sm:uppercase lg:h-[clamp(5rem,12.5vh,8rem)] ${
+          assignment
+            ? `animate-flip shadow-lg ${TEAM_STYLES[assignment]}`
+            : "tile enabled:cursor-pointer enabled:hover:-translate-y-1 enabled:hover:border-white enabled:active:translate-y-1"
+        }`}
       >
+        {assignment === "bomb" ? (
+          <Bomb className="absolute top-1 right-1 size-4" aria-hidden="true" />
+        ) : null}
         {card.word}
       </button>
     </li>
   );
 }
 
-const assignmentStyles = {
-  red: "border-red-300/40 bg-gradient-to-br from-red-500 to-rose-700 text-white",
-  blue: "border-blue-300/40 bg-gradient-to-br from-blue-500 to-indigo-700 text-white",
-  neutral:
-    "border-stone-300 bg-gradient-to-br from-stone-100 to-stone-300 text-stone-950",
-  bomb: "border-slate-500 bg-gradient-to-br from-slate-800 to-black text-white",
-};
-
-const assignmentLabels = {
-  red: "Red",
-  blue: "Blue",
-  neutral: "Neutral",
-  bomb: "Bomb",
-};
-
-const assignmentSymbols = {
+const LETTERS: Record<CardAssignment, string> = {
   red: "R",
-  blue: "B",
+  blue: "A",
   neutral: "N",
-  bomb: "!",
+  bomb: "",
 };
 
-export function LeaderBoardCardView({ card }: { card: LeaderBoardCard }) {
+export function LeaderBoardCardView({
+  card,
+  revealed,
+}: {
+  card: LeaderBoardCard;
+  revealed: boolean;
+}) {
   return (
     <li
       data-testid="leader-card"
       data-position={card.position}
       data-assignment={card.assignment}
       data-word={card.word}
-      aria-label={`${card.word}, ${assignmentLabels[card.assignment]}`}
-      className={`relative flex min-h-16 items-center justify-center rounded-xl border px-1 py-2 text-center text-[clamp(0.62rem,3vw,0.9rem)] font-black tracking-wide uppercase shadow-lg ${assignmentStyles[card.assignment]}`}
+      data-revealed={revealed}
+      aria-label={`${card.word}, ${LABELS[card.assignment]}${revealed ? ", ya salió" : ""}`}
+      className={`word relative flex min-h-18 min-w-0 items-center justify-center rounded-xl border px-0.5 pt-3 pb-1 text-center text-[clamp(0.68rem,2.9vw,1.05rem)] shadow-lg sm:min-h-22 sm:uppercase ${TEAM_STYLES[card.assignment]} ${revealed ? "opacity-40" : ""}`}
     >
-      <span
-        aria-hidden="true"
-        className="absolute top-1 left-1 rounded bg-black/20 px-1 text-[0.55rem] leading-4"
-      >
-        {assignmentSymbols[card.assignment]}
+      <span aria-hidden="true" className="absolute top-0.5 left-1 text-xs">
+        {card.assignment === "bomb" ? (
+          <Bomb className="size-3.5" />
+        ) : (
+          LETTERS[card.assignment]
+        )}
       </span>
+      {revealed ? (
+        <Check className="absolute top-0.5 right-0.5 size-4" strokeWidth={4} />
+      ) : null}
       {card.word}
     </li>
   );

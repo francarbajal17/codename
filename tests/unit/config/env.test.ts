@@ -5,7 +5,7 @@ import { parseServerEnv } from "@/lib/config/env";
 describe("parseServerEnv", () => {
   it("uses the local file store when development credentials are absent", () => {
     expect(parseServerEnv({ NODE_ENV: "development" })).toMatchObject({
-      appOrigin: "http://192.168.1.234:3000",
+      appOrigin: undefined,
       useLocalStore: true,
     });
   });
@@ -27,30 +27,40 @@ describe("parseServerEnv", () => {
         UPSTASH_REDIS_REST_TOKEN: "token",
       }),
     ).toMatchObject({
-      appOrigin: "http://192.168.1.234:3000",
+      appOrigin: undefined,
       useLocalStore: false,
     });
   });
 
-  it("requires a trusted HTTPS origin in production", () => {
+  it("rejects a configured origin without HTTPS in production", () => {
     expect(() =>
       parseServerEnv({
         NODE_ENV: "production",
+        APP_ORIGIN: "http://codigo.example",
         UPSTASH_REDIS_REST_URL: "https://example.upstash.io",
         UPSTASH_REDIS_REST_TOKEN: "token",
       }),
     ).toThrow("APP_ORIGIN");
   });
 
-  it("uses the current Vercel deployment URL when APP_ORIGIN is absent", () => {
+  it("requires Redis in production", () => {
+    expect(() => parseServerEnv({ NODE_ENV: "production" })).toThrow(
+      "UPSTASH_REDIS_REST_URL",
+    );
+  });
+
+  it("accepts the variable names set by the Vercel Marketplace", () => {
     expect(
       parseServerEnv({
         NODE_ENV: "production",
-        VERCEL_URL: "codename-preview.vercel.app",
-        UPSTASH_REDIS_REST_URL: "https://example.upstash.io",
-        UPSTASH_REDIS_REST_TOKEN: "token",
+        KV_REST_API_URL: "https://example.upstash.io",
+        KV_REST_API_TOKEN: "token",
       }),
-    ).toMatchObject({ appOrigin: "https://codename-preview.vercel.app" });
+    ).toMatchObject({
+      redisUrl: "https://example.upstash.io",
+      redisToken: "token",
+      useLocalStore: false,
+    });
   });
 
   it("does not include credential values in errors", () => {

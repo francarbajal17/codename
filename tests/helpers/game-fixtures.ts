@@ -1,4 +1,8 @@
-import { GAME_SCHEMA_VERSION, GAME_TTL_MS } from "@/lib/game/constants";
+import {
+  GAME_SCHEMA_VERSION,
+  GAME_TTL_MS,
+  TURN_MS,
+} from "@/lib/game/constants";
 import type { CardAssignment, GameRecord } from "@/lib/game/types";
 import { ENGLISH_WORDS } from "@/lib/game/words/en";
 
@@ -15,6 +19,12 @@ export function buildGameRecord(
   const createdAt = overrides.createdAt ?? new Date().toISOString();
   return {
     schemaVersion: GAME_SCHEMA_VERSION,
+    version: 0,
+    round: 1,
+    turn: 1,
+    timer: { endsAt: null, remainingMs: TURN_MS },
+    hostToken: "h".repeat(42) + "A",
+    leaders: { red: null, blue: null },
     gameId: "00000000-0000-4000-8000-000000000001",
     language: "en",
     startingTeam: "red",

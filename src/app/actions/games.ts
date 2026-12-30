@@ -3,10 +3,11 @@
 import { redirect } from "next/navigation";
 
 import { generateGame } from "@/lib/game/generate";
-import { createGameId, createLeaderToken } from "@/lib/game/identity";
+import { createGameId, createToken } from "@/lib/game/identity";
 import { secureRandom } from "@/lib/game/random";
 import type { WordListLanguage } from "@/lib/game/types";
 import { saveGame } from "@/lib/persistence/games";
+import { writeRoomCookie } from "@/lib/room-cookies";
 
 export interface CreateGameState {
   error?: string;
@@ -23,14 +24,14 @@ export async function createGame(
     language !== "football" &&
     language !== "world-cup-2026"
   ) {
-    return { error: "Choose a valid game theme." };
+    return { error: "Elegí una temática." };
   }
 
   let gameId: string;
   try {
     gameId = await createAndPersistGame(language);
   } catch {
-    return { error: "The game could not be created. Please try again." };
+    return { error: "No pudimos crear la sala. Probá de nuevo." };
   }
 
   redirect(`/games/${gameId}`);
@@ -40,13 +41,16 @@ async function createAndPersistGame(
   language: WordListLanguage,
 ): Promise<string> {
   const gameId = createGameId();
+  const hostToken = createToken();
   const game = generateGame({
     language,
     gameId,
-    leaderToken: createLeaderToken(),
+    leaderToken: createToken(),
+    hostToken,
     now: new Date(),
     random: secureRandom,
   });
   await saveGame(game);
+  await writeRoomCookie("host", gameId, hostToken);
   return gameId;
 }

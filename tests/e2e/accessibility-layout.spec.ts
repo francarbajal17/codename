@@ -1,10 +1,12 @@
 import { expect, test } from "@playwright/test";
 
-import { decodeLeaderQr } from "./helpers/qr";
+import { getLeaderUrl } from "./helpers/room";
+
+test.describe.configure({ mode: "parallel" });
 
 async function createGame(page: import("@playwright/test").Page) {
   await page.goto("/");
-  await page.getByRole("button", { name: /start game/i }).click();
+  await page.getByRole("button", { name: /crear sala/i }).click();
   await expect(page.getByTestId("board-card")).toHaveCount(25);
 }
 
@@ -57,15 +59,17 @@ for (const width of [320, 375, 430]) {
     expect(response.ok()).toBe(true);
     expect(svg).toContain("<svg");
 
-    // The complete leader navigation is covered in local-game-session; use its decoded URL via ZXing.
-    const leaderUrl = await decodeLeaderQr(page);
+    const leaderUrl = await getLeaderUrl(page);
     await page.goto(leaderUrl);
+    await page.getByRole("button", { name: /equipo rojo/i }).click();
     await page.addStyleTag({ content: "html { font-size: 125%; }" });
     await expect(page.getByTestId("leader-card")).toHaveCount(25);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width);
-    const publicBoardLink = page.getByRole("link", { name: /public board/i });
+    const publicBoardLink = page.getByRole("link", {
+      name: /tablero de todos/i,
+    });
     await publicBoardLink.focus();
     await expect(publicBoardLink).toBeFocused();
   });

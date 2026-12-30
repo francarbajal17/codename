@@ -11,7 +11,14 @@ export default defineConfig({
     trace: "on-first-retry",
   },
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    {
+      name: "chromium",
+      use: {
+        ...devices["Desktop Chrome"],
+        // Set to "chrome" to use the installed browser instead of Playwright's.
+        channel: process.env.PLAYWRIGHT_CHANNEL,
+      },
+    },
     { name: "mobile", use: { ...devices["iPhone 13"] } },
   ],
   webServer: {

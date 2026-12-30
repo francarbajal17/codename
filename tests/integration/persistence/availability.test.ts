@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { REDIS_GAME_KEY_PREFIX } from "@/lib/game/constants";
 import {
-  loadLeaderGame,
+  loadLeaderAccess,
   loadPublicGame,
   saveGame,
 } from "@/lib/persistence/games";
@@ -33,7 +33,7 @@ describe("game availability persistence", () => {
       loadPublicGame("00000000-0000-4000-8000-000000000099", store),
     ).resolves.toEqual({ status: "unavailable" });
     await expect(
-      loadLeaderGame(expired.gameId, expired.leaderToken, store),
+      loadLeaderAccess(expired.gameId, expired.leaderToken, undefined, store),
     ).resolves.toEqual({
       status: "unavailable",
     });
@@ -47,7 +47,7 @@ describe("game availability persistence", () => {
 
     await loadPublicGame(record.gameId, store);
     await loadPublicGame(record.gameId, store);
-    await loadLeaderGame(record.gameId, record.leaderToken, store);
+    await loadLeaderAccess(record.gameId, record.leaderToken, undefined, store);
 
     expect(store.calls.every((call) => call.operation === "get")).toBe(true);
   });

@@ -14,7 +14,11 @@ describe("game projections", () => {
         "expiresAt",
         "gameId",
         "language",
-        "qrImagePath",
+        "leadersReady",
+        "round",
+        "timer",
+        "turn",
+        "version",
         "startingTeam",
         "currentTeam",
         "winner",
@@ -26,7 +30,7 @@ describe("game projections", () => {
         (card) => Object.keys(card).sort().join() === "position,word",
       ),
     ).toBe(true);
-    expect(view.qrImagePath).toBe(`/games/${record.gameId}/leader-qr`);
+    expect(JSON.stringify(view)).not.toContain(record.hostToken);
   });
 
   it("exposes assignments only after cards are revealed", () => {

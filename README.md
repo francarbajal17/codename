@@ -1,10 +1,10 @@
-# CodeName
+# El Código Futbolero
 
-CodeName is a public web app for local, in-person team word games. A shared laptop displays a 5x5
-public board while team leaders scan a QR code to open the private assignment key on a phone.
+A team word game for football fans in South America. Create a room, share its link, and play with
+friends over Discord or around one screen. Two leaders open a private link to see the key.
 
-Available themes include English, Spanish, general football, and FIFA World Cup 2026. The football
-themes draw from large pools of players, teams, competitions, venues, coaches, and historic moments.
+Themes include general football, the 2026 World Cup, Spanish, and English. General football boards mix
+people, clubs, football terms, and history in varying proportions.
 
 ## Stack
 
@@ -31,10 +31,10 @@ To use Upstash locally, set these server-only values in `.env.local`:
 ```dotenv
 UPSTASH_REDIS_REST_URL=https://example.upstash.io
 UPSTASH_REDIS_REST_TOKEN=replace-with-a-real-token
-APP_ORIGIN=http://localhost:3000
 ```
 
-Open `http://localhost:3000`. Never prefix Redis credentials with `NEXT_PUBLIC_`.
+Open `http://localhost:3000`. Links and QR codes point to this computer's network address, so phones on
+the same Wi-Fi can open them. Never prefix Redis credentials with `NEXT_PUBLIC_`.
 When both Redis variables are absent in development, games use a temporary file store under the
 operating system's temp directory. A partial Redis configuration is rejected.
 
@@ -51,7 +51,8 @@ npm run test:e2e
 npm run build
 ```
 
-Playwright explicitly selects the same temporary file-backed persistence adapter with
+To run the browser tests with an installed Chrome, use
+`PLAYWRIGHT_CHANNEL=chrome npm run test:e2e -- --project=chromium`. Playwright explicitly selects the same temporary file-backed persistence adapter with
 `E2E_USE_MEMORY_REDIS=1`. Production always uses Upstash Redis.
 
 ## Architecture Boundaries
@@ -59,19 +60,15 @@ Playwright explicitly selects the same temporary file-backed persistence adapter
 - `src/lib/game`: pure generation, validation, availability, and projection logic.
 - `src/lib/persistence`: server-only storage and access validation.
 - Public pages receive `PublicGameView`, which has no token or assignments.
-- The QR endpoint loads the bearer token server-side and emits only QR path geometry.
-- Leader projections are created only after game ID, expiry, and token validation.
-- There are no accounts, WebSockets, lobbies, chat, or permanent game history.
+- The leader link, its QR code, and new rounds are available only to the browser that created the room.
+- The key is returned only to a browser holding one of the two leader seats.
+- Screens sync by polling. There are no accounts, WebSockets, lobbies, chat, or permanent history.
 
 ## Vercel
 
-Import the repository root as a standard Next.js project. Use Node.js 24 and the default build
-command. Configure both Upstash variables for Preview and Production. `APP_ORIGIN` is optional on
-Vercel when system environment variables are enabled: the QR route uses the current deployment's
-HTTPS `VERCEL_URL`. Set `APP_ORIGIN` explicitly when the QR must always use a custom canonical
-domain. Separate Preview and Production Redis databases are recommended.
+Import the repository as a standard Next.js project with Node.js 24, and connect an Upstash Redis
+database from the Vercel Marketplace. Both `UPSTASH_REDIS_REST_*` and the Marketplace's `KV_REST_API_*`
+variable names work. `APP_ORIGIN` is optional and only needed to force one canonical domain.
 
-No custom server, migration step, WebSocket service, or additional backend host is required.
-
-The current specification and implementation plan live in
-[`specs/001-local-game-session/`](specs/001-local-game-session/).
+Specifications: [`specs/001-local-game-session/`](specs/001-local-game-session/) and
+[`specs/002-online-rooms/`](specs/002-online-rooms/spec.md).

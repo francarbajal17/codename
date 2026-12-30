@@ -1,10 +1,18 @@
-import { LeaderQr } from "@/components/game/leader-qr";
-import { PublicGameSession } from "@/components/game/public-game-session";
-import { StartingTeam } from "@/components/game/starting-team";
-import { UnavailableGame } from "@/components/game/unavailable-game";
-import { loadPublicGame } from "@/lib/persistence/games";
+import type { Metadata } from "next";
 
-export const dynamic = "force-dynamic";
+import { Brand } from "@/components/brand";
+import { PublicGameSession } from "@/components/game/public-game-session";
+import { UnavailableGame } from "@/components/game/unavailable-game";
+import { getRequestOrigin } from "@/lib/config/origin";
+import { loadHostAccess, loadPublicGame } from "@/lib/persistence/games";
+import { readRoomCookie } from "@/lib/room-cookies";
+
+export const metadata: Metadata = {
+  title: "Entrá a la sala",
+  description:
+    "Te invitaron a jugar al Código Futbolero. Abrí el link y sumate al tablero.",
+  robots: { index: false, follow: false },
+};
 
 export default async function PublicGamePage({
   params,
@@ -12,38 +20,34 @@ export default async function PublicGamePage({
   params: Promise<{ gameId: string }>;
 }) {
   const { gameId } = await params;
-  const result = await loadPublicGame(gameId);
+  const [result, hostAccess, origin] = await Promise.all([
+    loadPublicGame(gameId),
+    readRoomCookie("host", gameId).then((token) =>
+      loadHostAccess(gameId, token),
+    ),
+    getRequestOrigin(),
+  ]);
+  if (result.status === "unavailable") return <UnavailableGame />;
 
-  if (result.status === "unavailable") {
-    return <UnavailableGame />;
-  }
-
-  const game = result.game;
   return (
-    <main className="game-surface min-h-screen px-3 py-5 sm:px-6 sm:py-8">
+    <main className="game-surface min-h-screen px-2.5 py-4 sm:px-6">
       <div className="mx-auto max-w-7xl">
-        <header className="mb-5 flex items-center justify-between gap-4 rounded-2xl border border-white/10 bg-slate-950/55 px-4 py-3 backdrop-blur-xl sm:mb-7 sm:px-5">
-          <div className="flex items-center gap-3">
-            <span className="brand-mark">C</span>
-            <div>
-              <h1 className="text-xl font-black tracking-tight text-white sm:text-2xl">
-                CodeName
-              </h1>
-              <p className="text-[0.65rem] font-bold tracking-[0.2em] text-violet-300 uppercase">
-                Live game room
-              </p>
-            </div>
-          </div>
-          <StartingTeam team={game.startingTeam} />
+        <header className="mb-4">
+          <h1>
+            <Brand />
+          </h1>
         </header>
-        <PublicGameSession game={game} />
-        <div className="mx-auto mt-8 max-w-3xl">
-          <LeaderQr
-            src={game.qrImagePath}
-            openPath={`/games/${game.gameId}/leader-open`}
-          />
-        </div>
+        <PublicGameSession
+          initialGame={result.game}
+          initialNow={currentTime()}
+          roomUrl={`${origin}/games/${gameId}`}
+          isHost={hostAccess !== null}
+        />
       </div>
     </main>
   );
+}
+
+function currentTime(): number {
+  return Date.now();
 }
