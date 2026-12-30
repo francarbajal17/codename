@@ -70,5 +70,8 @@ Import the repository as a standard Next.js project with Node.js 24, and connect
 database from the Vercel Marketplace. Both `UPSTASH_REDIS_REST_*` and the Marketplace's `KV_REST_API_*`
 variable names work. `APP_ORIGIN` is optional and only needed to force one canonical domain.
 
+Pushing to `main` publishes to https://codigo-futbolero.vercel.app. Work on `development` and merge it
+into `main` to release; other branches get preview deployments.
+
 Specifications: [`specs/001-local-game-session/`](specs/001-local-game-session/) and
 [`specs/002-online-rooms/`](specs/002-online-rooms/spec.md).
