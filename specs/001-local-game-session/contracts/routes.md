@@ -119,6 +119,17 @@ the public page or client bundle.
 The route URL itself contains only `gameId`. The SVG must not include the destination as visible text,
 metadata, comments, or attributes beyond encoded module path data.
 
+## Open Leader Key
+
+### `GET /games/{gameId}/leader-open`
+
+**Purpose**: Allow the shared computer to open the private leader view in a separate browser tab
+without serializing the bearer token into public HTML or client JavaScript.
+
+- The public link contains only `gameId` and uses `target="_blank"`.
+- The route loads the active record server-side and redirects to the private tokenized route.
+- Missing or unavailable games redirect to the token-free incomplete leader route.
+
 ## Private Leader Page
 
 ### `GET /games/{gameId}/leader/{token}`

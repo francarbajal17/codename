@@ -115,23 +115,27 @@ export function PublicGameSession({ game }: { game: PublicGameView }) {
     <>
       <section
         aria-label="Turn controls"
-        className={`mb-5 rounded-2xl border-2 p-3 sm:flex sm:items-center sm:justify-between sm:gap-4 sm:p-4 ${
+        className={`glass-panel mb-6 rounded-[1.75rem] p-3 sm:flex sm:items-center sm:justify-between sm:gap-4 sm:p-4 ${
           game.currentTeam === "red"
-            ? "border-red-200 bg-red-50"
-            : "border-blue-200 bg-blue-50"
+            ? "shadow-[0_20px_70px_rgba(225,29,72,0.14)]"
+            : "shadow-[0_20px_70px_rgba(37,99,235,0.14)]"
         }`}
       >
         <div className="flex items-center justify-between gap-4 sm:justify-start">
           <div>
-            <p className="text-xs font-bold tracking-widest text-slate-500 uppercase">
+            <p className="text-xs font-bold tracking-widest text-slate-400 uppercase">
               Current turn
             </p>
-            <p className="text-xl font-black">{teamName} team</p>
+            <p
+              className={`text-xl font-black ${game.currentTeam === "red" ? "text-red-300" : "text-blue-300"}`}
+            >
+              {teamName} team
+            </p>
           </div>
           <p
             data-testid="turn-timer"
             aria-label={`${minutes} minutes ${timer.secondsLeft % 60} seconds remaining`}
-            className="min-w-24 text-center font-mono text-4xl font-black tabular-nums"
+            className="min-w-28 rounded-2xl border border-white/10 bg-slate-950/50 px-3 py-2 text-center font-mono text-4xl font-black text-white tabular-nums shadow-inner"
           >
             {minutes}:{seconds}
           </p>
@@ -193,18 +197,15 @@ export function PublicGameSession({ game }: { game: PublicGameView }) {
         <div
           role="status"
           data-testid="turn-notice"
-          className={`fixed top-6 left-1/2 z-40 -translate-x-1/2 rounded-2xl border-4 bg-white px-8 py-5 text-center text-2xl font-black shadow-2xl ${
-            turnNotice === "red" ? "border-red-600" : "border-blue-600"
+          className={`animate-notice fixed top-6 left-1/2 z-40 -translate-x-1/2 rounded-2xl border bg-slate-950/90 px-8 py-5 text-center text-2xl font-black text-white shadow-2xl backdrop-blur-xl ${
+            turnNotice === "red" ? "border-red-400/60" : "border-blue-400/60"
           }`}
         >
           Turno equipo {turnNotice === "red" ? "rojo" : "azul"}
         </div>
       ) : null}
 
-      <ol
-        aria-label="Word board"
-        className="grid grid-cols-5 gap-1.5 sm:gap-2.5"
-      >
+      <ol aria-label="Word board" className="grid grid-cols-5 gap-2 sm:gap-3">
         {game.cards.map((card) => (
           <BoardCard
             key={card.position}
@@ -217,7 +218,7 @@ export function PublicGameSession({ game }: { game: PublicGameView }) {
 
       {selectedCard ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-md"
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setSelectedCard(null);
@@ -228,12 +229,12 @@ export function PublicGameSession({ game }: { game: PublicGameView }) {
             aria-modal="true"
             aria-labelledby="confirm-card-title"
             aria-describedby="confirm-card-description"
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+            className="animate-modal glass-panel w-full max-w-md rounded-[2rem] p-7 text-white shadow-2xl"
           >
             <h2 id="confirm-card-title" className="text-2xl font-black">
               Select {selectedCard.word}?
             </h2>
-            <p id="confirm-card-description" className="mt-2 text-slate-600">
+            <p id="confirm-card-description" className="mt-2 text-slate-300">
               Are you sure you want to reveal this card? This cannot be undone.
             </p>
             <div className="mt-6 flex justify-end gap-3">

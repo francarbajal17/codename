@@ -37,8 +37,24 @@ test("a host creates a secret-free public board and decodes its leader QR", asyn
   expect(qrResponse.status(), await qrResponse.text()).toBe(200);
   expect(qrResponse.headers()["content-type"]).toContain("image/svg+xml");
   const decoded = await decodeLeaderQr(page);
-
   const gameId = page.url().split("/").at(-1);
+
+  const openLeaderLink = page.getByTestId("open-leader-key");
+  await expect(openLeaderLink).toHaveAttribute(
+    "href",
+    new RegExp(`/games/${gameId}/leader-open$`),
+  );
+  const [leaderTab] = await Promise.all([
+    page.context().waitForEvent("page"),
+    openLeaderLink.click(),
+  ]);
+  await leaderTab.waitForLoadState();
+  await expect(leaderTab).toHaveURL(decoded);
+  await expect(
+    leaderTab.getByRole("heading", { name: /leader key/i }),
+  ).toBeVisible();
+  await leaderTab.close();
+
   expect(decoded).toMatch(
     new RegExp(`/games/${gameId}/leader/[A-Za-z0-9_-]{43}$`),
   );
@@ -125,8 +141,12 @@ test("two browser groups remain independent", async ({
     firstPage.getByTestId("board-card").allTextContents(),
     secondPage.getByTestId("board-card").allTextContents(),
   ]);
-  const firstLeader = await decodeLeaderQr(firstPage);
-  const secondLeader = await decodeLeaderQr(secondPage);
+  const [firstLeaderResponse, secondLeaderResponse] = await Promise.all([
+    firstPage.request.get(`${firstUrl}/leader-open`),
+    secondPage.request.get(`${secondUrl}/leader-open`),
+  ]);
+  const firstLeader = firstLeaderResponse.url();
+  const secondLeader = secondLeaderResponse.url();
   expect(firstWords).not.toEqual(secondWords);
   expect(firstLeader).not.toBe(secondLeader);
 
@@ -202,9 +222,11 @@ test("a game can pass turns, reveal a card, and end on the bomb", async ({
   await page.waitForTimeout(1100);
   await expect(page.getByTestId("turn-timer")).toHaveText("2:00");
 
-  const leaderUrl = await decodeLeaderQr(page);
-  const leaderPage = await page.context().newPage();
-  await leaderPage.goto(leaderUrl);
+  const [leaderPage] = await Promise.all([
+    page.context().waitForEvent("page"),
+    page.getByTestId("open-leader-key").click(),
+  ]);
+  await leaderPage.waitForLoadState();
   const wrongCardPosition = await leaderPage
     .locator(`[data-assignment="${startingTeam}"]`)
     .first()

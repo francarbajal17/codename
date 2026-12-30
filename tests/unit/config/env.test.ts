@@ -5,7 +5,7 @@ import { parseServerEnv } from "@/lib/config/env";
 describe("parseServerEnv", () => {
   it("uses the local file store when development credentials are absent", () => {
     expect(parseServerEnv({ NODE_ENV: "development" })).toMatchObject({
-      appOrigin: "http://localhost:3000",
+      appOrigin: "http://192.168.1.234:3000",
       useLocalStore: true,
     });
   });
@@ -27,7 +27,7 @@ describe("parseServerEnv", () => {
         UPSTASH_REDIS_REST_TOKEN: "token",
       }),
     ).toMatchObject({
-      appOrigin: "http://localhost:3000",
+      appOrigin: "http://192.168.1.234:3000",
       useLocalStore: false,
     });
   });

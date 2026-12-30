@@ -1,9 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import { generateGame } from "@/lib/game/generate";
+import { secureRandom } from "@/lib/game/random";
 import { ENGLISH_WORDS } from "@/lib/game/words/en";
 import { SPANISH_WORDS } from "@/lib/game/words/es";
-import { FOOTBALL_WORDS } from "@/lib/game/words/football";
+import {
+  FOOTBALL_CLUBS_WORDS,
+  FOOTBALL_GAME_WORDS,
+  FOOTBALL_HISTORY_WORDS,
+  FOOTBALL_PEOPLE_WORDS,
+  FOOTBALL_WORDS,
+} from "@/lib/game/words/football";
 import { WORLD_CUP_2026_WORDS } from "@/lib/game/words/world-cup-2026";
 
 const identity = {
@@ -67,5 +74,35 @@ describe("generateGame", () => {
       Array.from({ length: 25 }, (_, position) => position),
     );
     expect(new Set(game.cards.map((card) => card.word))).toHaveLength(25);
+  });
+
+  it("balances football boards while varying the mix", () => {
+    const mixes = new Set<string>();
+
+    for (let run = 0; run < 500; run += 1) {
+      const { cards } = generateGame({
+        language: "football",
+        ...identity,
+        now: new Date("2026-06-10T12:00:00.000Z"),
+        random: secureRandom,
+      });
+      const count = (words: readonly string[]) =>
+        cards.filter((card) => words.includes(card.word)).length;
+      const people = count(FOOTBALL_PEOPLE_WORDS);
+      const clubs = count(FOOTBALL_CLUBS_WORDS);
+      const game = count(FOOTBALL_GAME_WORDS);
+      const history = count(FOOTBALL_HISTORY_WORDS);
+
+      expect(new Set(cards.map((card) => card.word)).size).toBe(25);
+      expect(people + clubs + game + history).toBe(25);
+      expect([8, 9, 10]).toContain(people);
+      expect([4, 5]).toContain(clubs);
+      expect([6, 7]).toContain(game);
+      expect(history).toBeGreaterThanOrEqual(3);
+      expect(history).toBeLessThanOrEqual(7);
+      mixes.add([people, clubs, game, history].join("-"));
+    }
+
+    expect(mixes.size).toBeGreaterThan(1);
   });
 });

@@ -36,7 +36,7 @@ export function parseServerEnv(source: EnvSource): ServerEnv {
       ? requireUrl("VERCEL_URL", vercelOrigin)
       : isProduction
         ? requireUrl("APP_ORIGIN", undefined)
-        : "http://localhost:3000";
+        : "http://192.168.1.234:3000";
 
   if (isProduction && !appOrigin.startsWith("https://")) {
     throw new Error("APP_ORIGIN must use HTTPS in production");

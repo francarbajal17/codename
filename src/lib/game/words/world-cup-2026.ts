@@ -183,10 +183,4 @@ export const WORLD_CUP_2026_WORDS = [
   "Scaloneta",
   "Garra charrúa",
   "Jogo bonito",
-  "Concacaf",
-  "Conmebol",
-  "UEFA",
-  "AFC",
-  "CAF",
-  "OFC",
 ] as const;

@@ -16,7 +16,13 @@ import type {
 } from "@/lib/game/types";
 import { ENGLISH_WORDS } from "@/lib/game/words/en";
 import { SPANISH_WORDS } from "@/lib/game/words/es";
-import { FOOTBALL_WORDS } from "@/lib/game/words/football";
+import {
+  FOOTBALL_CLUBS_WORDS,
+  FOOTBALL_GAME_WORDS,
+  FOOTBALL_HISTORY_WORDS,
+  FOOTBALL_PEOPLE_WORDS,
+  FOOTBALL_WORDS,
+} from "@/lib/game/words/football";
 import { WORLD_CUP_2026_WORDS } from "@/lib/game/words/world-cup-2026";
 
 interface GenerateGameOptions {
@@ -35,6 +41,27 @@ const WORDS_BY_LANGUAGE = {
   "world-cup-2026": WORLD_CUP_2026_WORDS,
 } satisfies Record<WordListLanguage, readonly string[]>;
 
+/**
+ * Keeps football boards balanced while varying the exact mix: 8-10 people,
+ * 4-5 clubs, 6-7 generic terms, and history filling the remaining 3-7 cards.
+ */
+function selectFootballWords(random: RandomSource): string[] {
+  const people = choose([8, 9, 10], random);
+  const clubs = choose([4, 5], random);
+  const game = choose([6, 7], random);
+  const history = BOARD_SIZE - people - clubs - game;
+
+  return shuffle<string>(
+    [
+      ...shuffle(FOOTBALL_PEOPLE_WORDS, random).slice(0, people),
+      ...shuffle(FOOTBALL_CLUBS_WORDS, random).slice(0, clubs),
+      ...shuffle(FOOTBALL_GAME_WORDS, random).slice(0, game),
+      ...shuffle(FOOTBALL_HISTORY_WORDS, random).slice(0, history),
+    ],
+    random,
+  );
+}
+
 export function generateGame(options: GenerateGameOptions): GameRecord {
   const words = options.words ?? WORDS_BY_LANGUAGE[options.language];
   if (new Set(words).size < BOARD_SIZE) {
@@ -42,7 +69,10 @@ export function generateGame(options: GenerateGameOptions): GameRecord {
   }
   const startingTeam = choose<Team>(["red", "blue"], options.random);
   const otherTeam: Team = startingTeam === "red" ? "blue" : "red";
-  const selectedWords = shuffle(words, options.random).slice(0, BOARD_SIZE);
+  const selectedWords =
+    options.language === "football" && !options.words
+      ? selectFootballWords(options.random)
+      : shuffle(words, options.random).slice(0, BOARD_SIZE);
   const assignments = shuffle<CardAssignment>(
     [
       ...Array<CardAssignment>(STARTING_TEAM_CARD_COUNT).fill(startingTeam),

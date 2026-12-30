@@ -20,16 +20,29 @@ export default async function PublicGamePage({
 
   const game = result.game;
   return (
-    <main className="mx-auto min-h-screen max-w-7xl px-3 py-5 sm:px-6 sm:py-8">
-      <header className="mb-4 flex items-center justify-between gap-4 sm:mb-6">
-        <h1 className="text-xl font-black tracking-tight sm:text-3xl">
-          CodeName
-        </h1>
-        <StartingTeam team={game.startingTeam} />
-      </header>
-      <PublicGameSession game={game} />
-      <div className="mt-8 flex justify-center">
-        <LeaderQr src={game.qrImagePath} />
+    <main className="game-surface min-h-screen px-3 py-5 sm:px-6 sm:py-8">
+      <div className="mx-auto max-w-7xl">
+        <header className="mb-5 flex items-center justify-between gap-4 rounded-2xl border border-white/10 bg-slate-950/55 px-4 py-3 backdrop-blur-xl sm:mb-7 sm:px-5">
+          <div className="flex items-center gap-3">
+            <span className="brand-mark">C</span>
+            <div>
+              <h1 className="text-xl font-black tracking-tight text-white sm:text-2xl">
+                CodeName
+              </h1>
+              <p className="text-[0.65rem] font-bold tracking-[0.2em] text-violet-300 uppercase">
+                Live game room
+              </p>
+            </div>
+          </div>
+          <StartingTeam team={game.startingTeam} />
+        </header>
+        <PublicGameSession game={game} />
+        <div className="mx-auto mt-8 max-w-3xl">
+          <LeaderQr
+            src={game.qrImagePath}
+            openPath={`/games/${game.gameId}/leader-open`}
+          />
+        </div>
       </div>
     </main>
   );
