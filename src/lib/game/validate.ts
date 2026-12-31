@@ -19,7 +19,7 @@ import type {
 } from "@/lib/game/types";
 import { CARD_ASSIGNMENTS } from "@/lib/game/types";
 import { ENGLISH_WORDS } from "@/lib/game/words/en";
-import { SPANISH_WORDS } from "@/lib/game/words/es";
+import { LEGACY_SPANISH_WORDS, SPANISH_WORDS } from "@/lib/game/words/es";
 import { FOOTBALL_WORDS } from "@/lib/game/words/football";
 import { WORLD_CUP_2026_WORDS } from "@/lib/game/words/world-cup-2026";
 
@@ -28,7 +28,7 @@ const UUID_PATTERN =
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]+$/;
 const WORDS = {
   en: new Set<string>(ENGLISH_WORDS),
-  es: new Set<string>(SPANISH_WORDS),
+  es: new Set<string>([...SPANISH_WORDS, ...LEGACY_SPANISH_WORDS]),
   football: new Set<string>(FOOTBALL_WORDS),
   "world-cup-2026": new Set<string>(WORLD_CUP_2026_WORDS),
 } satisfies Record<WordListLanguage, Set<string>>;
